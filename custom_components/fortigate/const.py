@@ -7,6 +7,9 @@ CONF_INTERFACES = "interfaces"
 CONF_STATS_INTERVAL = "stats_interval"
 CONF_DEVICE_SCAN_INTERVAL = "device_scan_interval"
 
+DEVICE_RDNS_HOSTNAME = "rdns_hostname"
+RDNS_LOOKUP_CONCURRENCY = 10
+
 DEFAULT_HOST = "192.168.1.1"
 DEFAULT_PORT = 443
 DEFAULT_VDOM = "root"

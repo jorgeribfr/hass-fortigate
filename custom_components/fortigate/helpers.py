@@ -37,7 +37,9 @@ def get_resource_current(resources: dict[str, Any], key: str) -> float | None:
 def get_device_display_name(device: dict[str, Any], mac: str) -> str:
     """Build a friendly device name for HA entities and the device registry."""
     mac = mac.upper()
-    hostname = str(device.get("hostname") or "").strip()
+    hostname = str(
+        device.get("hostname") or device.get("rdns_hostname") or ""
+    ).strip()
     if hostname:
         return hostname
 

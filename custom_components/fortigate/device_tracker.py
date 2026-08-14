@@ -100,6 +100,7 @@ class FortiGateDeviceTracker(ScannerEntity):
             "last_seen": device.get("last_seen"),
             "online_interfaces": device.get("online_interfaces"),
             "fortigate_hostname": device.get("hostname"),
+            "rdns_hostname": device.get("rdns_hostname"),
         }
 
     @property
