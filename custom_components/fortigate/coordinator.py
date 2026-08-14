@@ -58,6 +58,7 @@ class FortiGateDataUpdateCoordinator(DataUpdateCoordinator[FortiGateCoordinatorD
             _LOGGER,
             name=DOMAIN,
             update_interval=update_interval,
+            config_entry=entry,
         )
 
     def set_selected_interfaces(self, interfaces: list[str]) -> None:

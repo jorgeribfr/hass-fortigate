@@ -214,12 +214,13 @@ class FortiGateOptionsFlowHandler(OptionsFlow):
     """Handle FortiGate options."""
 
     def __init__(self, config_entry) -> None:  # noqa: ANN001
-        self.config_entry = config_entry
+        super().__init__()
+        self._config_entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        entry = self.config_entry
+        entry = self._config_entry
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 

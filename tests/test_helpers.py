@@ -1,0 +1,92 @@
+"""Tests for FortiGate helper functions."""
+
+from __future__ import annotations
+
+from custom_components.fortigate.helpers import (
+    format_firmware,
+    format_interface_label,
+    get_device_display_name,
+    get_device_mac,
+    get_resource_current,
+    slugify,
+)
+
+
+def test_get_device_mac_direct_fields() -> None:
+    assert get_device_mac({"mac": "aa:bb:cc:dd:ee:ff"}) == "AA:BB:CC:DD:EE:FF"
+    assert get_device_mac({"master_mac": "11:22:33:44:55:66"}) == "11:22:33:44:55:66"
+
+
+def test_get_device_mac_other_macs() -> None:
+    device = {
+        "other_macs": [
+            {"mac": "00:00:00:00:00:01"},
+            {"is_master_device": True, "mac": "00:00:00:00:00:02"},
+        ]
+    }
+    assert get_device_mac(device) == "00:00:00:00:00:02"
+
+
+def test_get_device_mac_missing() -> None:
+    assert get_device_mac({}) is None
+    assert get_device_mac({"other_macs": ["invalid"]}) is None
+
+
+def test_get_resource_current() -> None:
+    resources = {"cpu": [{"current": 12.5}]}
+    assert get_resource_current(resources, "cpu") == 12.5
+    assert get_resource_current(resources, "missing") is None
+    assert get_resource_current({"cpu": []}, "cpu") is None
+    assert get_resource_current({"cpu": ["bad"]}, "cpu") is None
+    assert get_resource_current({"cpu": [{}]}, "cpu") is None
+
+
+def test_format_firmware() -> None:
+    assert format_firmware({"version": "8.0.0", "build": 167}) == "8.0.0 build 167"
+    assert format_firmware({"version": "8.0.0"}) == "8.0.0"
+    assert format_firmware({}) is None
+
+
+def test_get_device_display_name() -> None:
+    mac = "00:11:22:33:44:55"
+    assert get_device_display_name({"hostname": "pc-1"}, mac) == "pc-1"
+    assert get_device_display_name({"rdns_hostname": "rdns.local"}, mac) == "rdns.local"
+    assert (
+        get_device_display_name({"os_name": "Windows", "ipv4_address": "10.0.0.5"}, mac)
+        == "Windows (10.0.0.5)"
+    )
+    assert (
+        get_device_display_name({"hardware_vendor": "Dell", "ipv4_address": "10.0.0.6"}, mac)
+        == "Dell (10.0.0.6)"
+    )
+    assert get_device_display_name({"hardware_vendor": "Dell"}, mac) == "Dell 33:44:55"
+    assert (
+        get_device_display_name({"hardware_type": "Switch", "ipv4_address": "10.0.0.7"}, mac)
+        == "Switch (10.0.0.7)"
+    )
+    assert get_device_display_name({"hardware_type": "Switch"}, mac) == "Switch 33:44:55"
+    assert get_device_display_name({"hardware_type": "unknown", "device_type": "IoT"}, mac) == "IoT 33:44:55"
+    assert get_device_display_name({"ipv4_address": "10.0.0.8"}, mac) == "Device 10.0.0.8"
+    assert get_device_display_name({}, mac) == mac
+
+
+def test_slugify() -> None:
+    assert slugify("Cloudflare IPV6") == "cloudflare_ipv6"
+    assert slugify("---") == "unknown"
+    assert slugify("  hello world!! ") == "hello_world"
+
+
+def test_format_interface_label() -> None:
+    monitor = {"alias": "LAN", "link": True, "ip": "192.168.1.1"}
+    cmdb = {"description": "Primary", "type": "physical", "role": "lan"}
+    label = format_interface_label("port1", monitor, cmdb)
+    assert label.startswith("port1 (")
+    assert "LAN" in label
+    assert "Primary" in label
+    assert "link up" in label
+
+    down = format_interface_label("down0", {"link": False}, {"ip": "0.0.0.0"})
+    assert "link down" in down
+
+    cmdb_ip = format_interface_label("wan1", {"link": True}, {"ip": "10.0.0.1 255.255.255.0"})
+    assert "10.0.0.1" in cmdb_ip

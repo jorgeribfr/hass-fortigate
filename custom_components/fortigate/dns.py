@@ -14,7 +14,7 @@ _LOGGER = logging.getLogger(__name__)
 def _is_valid_ipv4(value: str) -> bool:
     try:
         parsed = ip_address(value)
-    except AddressValueError:
+    except (AddressValueError, ValueError):
         return False
     return parsed.version == 4
 

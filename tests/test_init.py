@@ -1,0 +1,115 @@
+"""Tests for FortiGate integration setup and unload."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, patch
+
+from datetime import timedelta
+
+import pytest
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.fortigate import PLATFORMS, _entry_option, async_unload_entry
+from custom_components.fortigate.const import (
+    CONF_DEVICE_SCAN_INTERVAL,
+    CONF_STATS_INTERVAL,
+    DOMAIN,
+)
+from tests.common import ENTRY_DATA
+
+
+async def test_setup_and_unload_entry(hass, mock_config_entry, mock_api, mock_dns) -> None:
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert mock_config_entry.entry_id in hass.data[DOMAIN]
+    assert hass.states.async_entity_ids("sensor")
+
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert mock_config_entry.entry_id not in hass.data[DOMAIN]
+
+
+async def test_setup_entry_non_dict_status_results(hass, api_responses, mock_dns) -> None:
+    responses = dict(api_responses)
+
+    async def async_get(path, params=None):  # noqa: ANN001
+        if path == "monitor/system/status":
+            return {"serial": "FG100", "version": "8.0.0", "build": 1, "results": ["bad"]}
+        return responses[path]
+
+    entry = MockConfigEntry(
+        domain="fortigate",
+        data=ENTRY_DATA.copy(),
+        entry_id="other_entry",
+        unique_id="FG100_HOME2",
+    )
+    entry.add_to_hass(hass)
+
+    with patch(
+        "custom_components.fortigate.api.FortiGateAPI.async_get",
+        new=AsyncMock(side_effect=async_get),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_entry_option_prefers_options(hass) -> None:
+    entry = MockConfigEntry(
+        domain="fortigate",
+        data={CONF_STATS_INTERVAL: 60},
+        options={CONF_STATS_INTERVAL: 120},
+        entry_id="opt_entry",
+        unique_id="opt",
+    )
+    entry.add_to_hass(hass)
+    assert _entry_option(entry, CONF_STATS_INTERVAL, 30) == 120
+    assert _entry_option(entry, CONF_DEVICE_SCAN_INTERVAL, 30) == 30
+
+
+async def test_update_listener_reloads(hass, mock_config_entry, mock_api, mock_dns) -> None:
+    with patch.object(hass.config_entries, "async_reload", new=AsyncMock()) as reload:
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+        for listener in mock_config_entry.update_listeners:
+            await listener(hass, mock_config_entry)
+        reload.assert_awaited_with(mock_config_entry.entry_id)
+
+
+async def test_device_scan_interval_callback(hass, mock_api, mock_dns) -> None:
+    entry = MockConfigEntry(
+        domain="fortigate",
+        data=ENTRY_DATA.copy(),
+        entry_id="interval_entry",
+        unique_id="FG100_INTERVAL",
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    device_manager = hass.data[DOMAIN][entry.entry_id]["device_manager"]
+    with patch.object(device_manager, "async_update_devices", new=AsyncMock()) as update:
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+        await hass.async_block_till_done()
+        update.assert_awaited()
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_unload_failure_keeps_data(hass, mock_config_entry, mock_api, mock_dns) -> None:
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    with patch.object(
+        hass.config_entries,
+        "async_unload_platforms",
+        new=AsyncMock(return_value=False),
+    ):
+        assert await async_unload_entry(hass, mock_config_entry) is False
+    assert mock_config_entry.entry_id in hass.data[DOMAIN]
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+def test_platforms_constant() -> None:
+    assert len(PLATFORMS) == 3

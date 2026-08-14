@@ -19,5 +19,11 @@ jobs:
       - name: Python syntax check
         run: python -m compileall custom_components/fortigate
 
+      - name: Install test dependencies
+        run: pip install -r requirements_test.txt
+
+      - name: Run tests with coverage
+        run: pytest --cov=custom_components/fortigate --cov-report=term-missing --cov-fail-under=100
+
       - name: Hassfest validation
         uses: home-assistant/actions/hassfest@master
