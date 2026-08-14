@@ -72,6 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         name=f"FortiGate {vdom}",
         sw_version=format_firmware(coordinator.data.status),
     )
+    _cleanup_unnamed_devices(hass, entry)
 
     device_manager = FortiGateDeviceManager(hass, entry.entry_id, api)
     await device_manager.async_update_devices()
@@ -111,3 +112,31 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload integration when options change."""
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _cleanup_unnamed_devices(hass: HomeAssistant, entry: ConfigEntry) -> int:
+    """Remove nameless devices left by failed tracker registrations."""
+    registry = dr.async_get(hass)
+    removed = 0
+    for device in list(registry.devices.values()):
+        if entry.entry_id not in device.config_entries:
+            continue
+        if device.identifiers or device.connections:
+            continue
+        if device.name or device.name_by_user:
+            continue
+        _LOGGER.info("Removing unnamed FortiGate device %s", device.id)
+        registry.async_remove_device(device.id)
+        removed += 1
+    return removed
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, config_entry: ConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Allow removing tracked devices; keep the FortiGate hub."""
+    if not device_entry.identifiers and not device_entry.connections:
+        return True
+    if device_entry.via_device_id is None:
+        return False
+    return True

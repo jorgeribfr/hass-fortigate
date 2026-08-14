@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from datetime import timedelta
 
 import pytest
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.fortigate import PLATFORMS, _entry_option, async_unload_entry
+from custom_components.fortigate import (
+    PLATFORMS,
+    _cleanup_unnamed_devices,
+    _entry_option,
+    async_remove_config_entry_device,
+    async_unload_entry,
+)
 from custom_components.fortigate.const import (
     CONF_DEVICE_SCAN_INTERVAL,
     CONF_STATS_INTERVAL,
@@ -113,3 +121,62 @@ async def test_unload_failure_keeps_data(hass, mock_config_entry, mock_api, mock
 
 def test_platforms_constant() -> None:
     assert len(PLATFORMS) == 3
+
+
+async def test_cleanup_unnamed_devices(hass, mock_config_entry) -> None:
+    registry = dr.async_get(hass)
+    device = registry.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={("fortigate", "tmp-orphan")},
+    )
+    registry.async_update_device(device.id, new_identifiers=set())
+    assert _cleanup_unnamed_devices(hass, mock_config_entry) == 1
+    assert registry.async_get(device.id) is None
+
+
+async def test_cleanup_keeps_named_and_identified_devices(hass, mock_config_entry) -> None:
+    registry = dr.async_get(hass)
+    other = MockConfigEntry(domain="fortigate", data=ENTRY_DATA.copy(), entry_id="other_entry")
+    other.add_to_hass(hass)
+    other_device = registry.async_get_or_create(
+        config_entry_id=other.entry_id,
+        identifiers={("fortigate", "other-orphan")},
+    )
+    hub = registry.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={("fortigate", "FG100FTK20024742_HOME")},
+        name="FortiGate HOME",
+    )
+    named = registry.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={("fortigate", "device_mac")},
+        name="pepper",
+    )
+    named_orphan = registry.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={("fortigate", "named-orphan")},
+        name="still named",
+    )
+    registry.async_update_device(named_orphan.id, new_identifiers=set())
+    assert _cleanup_unnamed_devices(hass, mock_config_entry) == 0
+    assert registry.async_get(hub.id) is not None
+    assert registry.async_get(named.id) is not None
+    assert registry.async_get(other_device.id) is not None
+    assert registry.async_get(named_orphan.id) is not None
+
+
+async def test_async_remove_config_entry_device_rules() -> None:
+    hub = SimpleNamespace(
+        identifiers={("fortigate", "FG100FTK20024742_HOME")},
+        connections=set(),
+        via_device_id=None,
+    )
+    unnamed = SimpleNamespace(identifiers=set(), connections=set(), via_device_id=None)
+    tracker = SimpleNamespace(
+        identifiers={("fortigate", "x_device_mac")},
+        connections=set(),
+        via_device_id="hubid",
+    )
+    assert await async_remove_config_entry_device(None, None, hub) is False
+    assert await async_remove_config_entry_device(None, None, unnamed) is True
+    assert await async_remove_config_entry_device(None, None, tracker) is True
