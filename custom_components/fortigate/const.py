@@ -2,6 +2,9 @@
 
 DOMAIN = "fortigate"
 
+# Official Fortinet brand assets (bundled for HA 2024.12+ custom integration icons).
+BRAND_ICON_URL = "https://brands.home-assistant.io/fortios/icon.png"
+
 CONF_VDOM = "vdom"
 CONF_INTERFACES = "interfaces"
 CONF_STATS_INTERVAL = "stats_interval"

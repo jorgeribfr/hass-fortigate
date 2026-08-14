@@ -8,6 +8,7 @@ from datetime import timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, CONF_VERIFY_SSL, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -21,6 +22,7 @@ from .const import (
 )
 from .coordinator import FortiGateDataUpdateCoordinator
 from .device_manager import FortiGateDeviceManager
+from .helpers import format_firmware
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,6 +54,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     coordinator = FortiGateDataUpdateCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
+
+    serial = coordinator.data.status.get("serial") or entry.unique_id or entry.entry_id
+    vdom = entry.data[CONF_VDOM]
+    status_results = coordinator.data.status.get("results") or {}
+    if isinstance(status_results, dict):
+        model = status_results.get("model")
+    else:
+        model = None
+
+    device_registry = dr.async_get(hass)
+    device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{serial}_{vdom}")},
+        manufacturer="Fortinet",
+        model=model,
+        name=f"FortiGate {vdom}",
+        sw_version=format_firmware(coordinator.data.status),
+    )
 
     device_manager = FortiGateDeviceManager(hass, entry.entry_id, api)
     await device_manager.async_update_devices()

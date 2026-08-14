@@ -21,9 +21,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_INTERFACES, CONF_VDOM, DOMAIN
+from .const import BRAND_ICON_URL, CONF_INTERFACES, CONF_VDOM, DOMAIN
 from .coordinator import FortiGateDataUpdateCoordinator
-from .helpers import get_resource_current, slugify
+from .helpers import format_firmware, get_resource_current, slugify
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -77,19 +77,9 @@ SYSTEM_SENSORS: tuple[FortiGateSensorDescription, ...] = (
         key="firmware_version",
         translation_key="firmware_version",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda coordinator: _format_firmware(coordinator.data.status),
+        value_fn=lambda coordinator: format_firmware(coordinator.data.status),
     ),
 )
-
-
-def _format_firmware(status: dict[str, Any]) -> str | None:
-    version = status.get("version")
-    build = status.get("build")
-    if version and build is not None:
-        return f"{version} build {build}"
-    if version:
-        return str(version)
-    return None
 
 
 async def async_setup_entry(
@@ -121,6 +111,7 @@ class FortiGateSensorBase(CoordinatorEntity[FortiGateDataUpdateCoordinator], Sen
     """Base FortiGate sensor."""
 
     _attr_has_entity_name = True
+    _attr_entity_picture = BRAND_ICON_URL
 
     def __init__(
         self,
@@ -136,7 +127,7 @@ class FortiGateSensorBase(CoordinatorEntity[FortiGateDataUpdateCoordinator], Sen
             name=f"FortiGate {vdom}",
             manufacturer="Fortinet",
             model=(coordinator.data.status.get("results") or {}).get("model"),
-            sw_version=_format_firmware(coordinator.data.status),
+            sw_version=format_firmware(coordinator.data.status),
         )
 
 

@@ -34,6 +34,17 @@ def get_resource_current(resources: dict[str, Any], key: str) -> float | None:
     return float(current)
 
 
+def format_firmware(status: dict[str, Any]) -> str | None:
+    """Format FortiOS firmware version from a status payload."""
+    version = status.get("version")
+    build = status.get("build")
+    if version and build is not None:
+        return f"{version} build {build}"
+    if version:
+        return str(version)
+    return None
+
+
 def get_device_display_name(device: dict[str, Any], mac: str) -> str:
     """Build a friendly device name for HA entities and the device registry."""
     mac = mac.upper()
@@ -109,4 +120,3 @@ def format_interface_label(
     details.append("link up" if monitor.get("link") else "link down")
 
     return f"{name} ({', '.join(details)})"
-
