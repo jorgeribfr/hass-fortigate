@@ -21,6 +21,7 @@ from .const import (
     CONF_STATS_INTERVAL,
     DOMAIN,
 )
+from .helpers import normalize_sdwan_health_results
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,20 +107,7 @@ class FortiGateDataUpdateCoordinator(DataUpdateCoordinator[FortiGateCoordinatorD
             resp = await self.api.async_get(API_MONITOR_SDWAN_HEALTH)
         except FortiGateAPIError:
             return []
-        results = resp.get("results", [])
-        if isinstance(results, list):
-            return [item for item in results if isinstance(item, dict)]
-        if isinstance(results, dict):
-            items: list[dict[str, Any]] = []
-            for name, value in results.items():
-                if isinstance(value, dict):
-                    items.append({"name": name, **value})
-                elif isinstance(value, list):
-                    members = [member for member in value if isinstance(member, dict)]
-                    if members:
-                        items.append({"name": name, "members": members})
-            return items
-        return []
+        return normalize_sdwan_health_results(resp.get("results", []))
 
     def _compute_rates(
         self, interfaces: dict[str, dict[str, Any]]

@@ -16,8 +16,10 @@ from custom_components.fortigate.coordinator import (
     FortiGateCoordinatorData,
     FortiGateDataUpdateCoordinator,
 )
+from custom_components.fortigate.helpers import parse_sdwan_health_is_on
 from tests.common import (
     HA_PEER_RESPONSE,
+    SDWAN_FORTIOS8_INTERFACE_MAP_RESPONSE,
     SDWAN_FORTIOS8_RESPONSE,
     SDWAN_LIST_RESPONSE,
     STATUS_RESPONSE,
@@ -102,3 +104,18 @@ def test_sdwan_health_sensor_fortios8_members(
     dead = FortiGateSdwanHealthSensor(loaded_coordinator, mock_config_entry, {}, 1)
     assert alive.is_on is True
     assert dead.is_on is False
+
+
+def test_sdwan_health_sensor_fortios8_interface_map(
+    mock_config_entry, loaded_coordinator
+) -> None:
+    loaded_coordinator.data.sdwan_health = [
+        {"name": name, **members}
+        for name, members in SDWAN_FORTIOS8_INTERFACE_MAP_RESPONSE["results"].items()
+    ]
+    cloudflare = FortiGateSdwanHealthSensor(loaded_coordinator, mock_config_entry, {}, 0)
+    ipv6 = FortiGateSdwanHealthSensor(loaded_coordinator, mock_config_entry, {}, 1)
+    assert cloudflare.is_on is True
+    assert ipv6.is_on is True
+    assert parse_sdwan_health_is_on(loaded_coordinator.data.sdwan_health[0]) is True
+    assert parse_sdwan_health_is_on(loaded_coordinator.data.sdwan_health[1]) is True

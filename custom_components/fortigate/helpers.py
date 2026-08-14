@@ -8,6 +8,11 @@ _HEALTHY_SDWAN_STATES = frozenset({"up", "pass", "alive", "ok", "true", "good"})
 _UNHEALTHY_SDWAN_STATES = frozenset(
     {"down", "fail", "dead", "false", "error", "offline", "inactive"}
 )
+_SDWAN_MEMBER_HINT_KEYS = frozenset(
+    {"status", "state", "link", "latency", "packet_loss", "jitter"}
+)
+_SDWAN_CHECK_META_KEYS = frozenset({"name", "health-check", "sla_id", "members"})
+_SDWAN_DIRECT_STATUS_KEYS = frozenset({"status", "state", "link"})
 
 
 def _sdwan_status_from_fields(item: dict[str, Any]) -> bool | None:
@@ -29,25 +34,73 @@ def _sdwan_status_from_fields(item: dict[str, Any]) -> bool | None:
     return None
 
 
+def _is_sdwan_member_payload(item: dict[str, Any]) -> bool:
+    return any(key in item for key in _SDWAN_MEMBER_HINT_KEYS)
+
+
+def _iter_sdwan_member_payloads(check: dict[str, Any]) -> list[dict[str, Any]]:
+    members = check.get("members")
+    if isinstance(members, list):
+        return [item for item in members if isinstance(item, dict)]
+    if isinstance(members, dict):
+        return [item for item in members.values() if isinstance(item, dict)]
+
+    return [
+        value
+        for key, value in check.items()
+        if key not in _SDWAN_CHECK_META_KEYS
+        and isinstance(value, dict)
+        and _is_sdwan_member_payload(value)
+    ]
+
+
 def parse_sdwan_health_is_on(check: dict[str, Any]) -> bool | None:
     """Return health-check pass/fail across FortiOS SD-WAN payload shapes."""
     direct = _sdwan_status_from_fields(check)
     if direct is not None:
         return direct
 
-    members = check.get("members")
-    if not isinstance(members, list):
-        return None
-
     member_states = [
         _sdwan_status_from_fields(member)
-        for member in members
-        if isinstance(member, dict)
+        for member in _iter_sdwan_member_payloads(check)
     ]
     known = [state for state in member_states if state is not None]
     if not known:
         return None
     return any(known)
+
+
+def _normalize_sdwan_dict_entry(name: str, value: dict[str, Any]) -> dict[str, Any]:
+    """Normalize one health-check dict into a named check with optional members."""
+    if any(key in value for key in _SDWAN_DIRECT_STATUS_KEYS) or "members" in value:
+        return {"name": name, **value}
+
+    members = [
+        {"interface": interface, **member}
+        for interface, member in value.items()
+        if isinstance(member, dict) and _is_sdwan_member_payload(member)
+    ]
+    if members and len(members) == len(value):
+        return {"name": name, "members": members}
+    return {"name": name, **value}
+
+
+def normalize_sdwan_health_results(results: Any) -> list[dict[str, Any]]:
+    """Normalize monitor/virtual-wan/health-check results to a list of checks."""
+    if isinstance(results, list):
+        return [item for item in results if isinstance(item, dict)]
+    if not isinstance(results, dict):
+        return []
+
+    items: list[dict[str, Any]] = []
+    for name, value in results.items():
+        if isinstance(value, dict):
+            items.append(_normalize_sdwan_dict_entry(str(name), value))
+        elif isinstance(value, list):
+            members = [member for member in value if isinstance(member, dict)]
+            if members:
+                items.append({"name": name, "members": members})
+    return items
 
 
 def get_device_mac(device: dict[str, Any]) -> str | None:

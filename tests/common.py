@@ -164,3 +164,53 @@ SDWAN_DICT_MEMBERS_RESPONSE = {
         ],
     }
 }
+
+# FortiOS 8.0 monitor/virtual-wan/health-check on this firewall:
+# results[check_name][interface_name] = {status: "up"|"down", latency, ...}
+# There is no members[] list and no state field.
+SDWAN_FORTIOS8_INTERFACE_MAP_RESPONSE = {
+    "results": {
+        "Cloudflare": {
+            "agg0.100": {
+                "status": "up",
+                "latency": 2.825,
+                "jitter": 0.31,
+                "packet_loss": 0.0,
+                "packet_sent": 853591,
+                "packet_received": 853193,
+                "sla_targets_met": [],
+                "session": 13904,
+                "tx_bandwidth": 1182923,
+                "rx_bandwidth": 1475852,
+                "state_changed": 1786273570,
+            },
+            "agg0.200": {
+                "status": "up",
+                "latency": 32.258,
+                "jitter": 13.457,
+                "packet_loss": 1.0,
+                "packet_sent": 853591,
+                "packet_received": 851940,
+                "sla_targets_met": [],
+                "session": 8,
+                "tx_bandwidth": 18263,
+                "rx_bandwidth": 42389,
+                "state_changed": 1786676170,
+            },
+        },
+        "Cloudflare IPV6": {
+            "agg0.100": {
+                "status": "up",
+                "latency": 2.996,
+                "jitter": 0.238,
+                "packet_loss": 0.0,
+            },
+            "agg0.200": {
+                "status": "down",
+                "latency": 0.0,
+                "jitter": 0.0,
+                "packet_loss": 100.0,
+            },
+        },
+    }
+}

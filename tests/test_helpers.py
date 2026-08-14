@@ -8,6 +8,7 @@ from custom_components.fortigate.helpers import (
     get_device_display_name,
     get_device_mac,
     get_resource_current,
+    normalize_sdwan_health_results,
     parse_sdwan_health_is_on,
     slugify,
 )
@@ -109,3 +110,62 @@ def test_parse_sdwan_health_is_on() -> None:
     assert parse_sdwan_health_is_on({"members": [{"state": "dead"}]}) is False
     assert parse_sdwan_health_is_on({"members": [{"state": "dead"}, {"state": "alive"}]}) is True
     assert parse_sdwan_health_is_on({"members": ["bad", {}]}) is None
+    assert parse_sdwan_health_is_on(
+        {"name": "Cloudflare", "agg0.100": {"status": "up"}, "agg0.200": {"status": "up"}}
+    ) is True
+    assert parse_sdwan_health_is_on(
+        {"name": "Cloudflare IPV6", "agg0.100": {"status": "down"}, "agg0.200": {"status": "down"}}
+    ) is False
+    assert parse_sdwan_health_is_on(
+        {
+            "name": "Cloudflare",
+            "members": {"agg0.100": {"status": "up"}, "agg0.200": {"status": "down"}},
+        }
+    ) is True
+    assert parse_sdwan_health_is_on({"name": "empty", "foo": {"bar": 1}}) is None
+    assert parse_sdwan_health_is_on({"name": "latency-only", "wan1": {"latency": 1.0}}) is None
+    assert parse_sdwan_health_is_on({"members": {"1": "alive"}}) is None
+
+
+def test_normalize_sdwan_health_results() -> None:
+    assert normalize_sdwan_health_results([{"name": "sla1"}, "bad"]) == [{"name": "sla1"}]
+    assert normalize_sdwan_health_results(None) == []
+    assert normalize_sdwan_health_results({"wan1": {"status": "up"}}) == [
+        {"name": "wan1", "status": "up"}
+    ]
+    assert normalize_sdwan_health_results(
+        {"sla": {"members": [{"state": "alive"}]}}
+    ) == [{"name": "sla", "members": [{"state": "alive"}]}]
+    assert normalize_sdwan_health_results({"ignored": "value"}) == []
+    assert normalize_sdwan_health_results({}) == []
+
+    mapped = normalize_sdwan_health_results(
+        {
+            "Cloudflare": {
+                "agg0.100": {"status": "up", "latency": 2.8, "packet_loss": 0.0},
+                "agg0.200": {"status": "up", "latency": 32.2, "packet_loss": 1.0},
+            },
+            "Cloudflare IPV6": {
+                "agg0.100": {"status": "up"},
+                "agg0.200": {"status": "down"},
+            },
+        }
+    )
+    cloudflare = next(item for item in mapped if item["name"] == "Cloudflare")
+    assert parse_sdwan_health_is_on(cloudflare) is True
+    ipv6 = next(item for item in mapped if item["name"] == "Cloudflare IPV6")
+    assert parse_sdwan_health_is_on(ipv6) is True
+
+    mixed = normalize_sdwan_health_results(
+        {"Cloudflare": {"agg0.100": {"status": "up"}, "sla_id": 1}}
+    )
+    assert mixed[0]["name"] == "Cloudflare"
+    assert mixed[0]["sla_id"] == 1
+    assert parse_sdwan_health_is_on(mixed[0]) is True
+
+    listed = normalize_sdwan_health_results(
+        {"Cloudflare": [{"interface": "wan1", "state": "alive"}, "bad"]}
+    )
+    assert listed[0]["members"] == [{"interface": "wan1", "state": "alive"}]
+    assert normalize_sdwan_health_results({"empty": []}) == []
+    assert normalize_sdwan_health_results({"empty": {}}) == [{"name": "empty"}]

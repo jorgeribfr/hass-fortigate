@@ -14,7 +14,13 @@ from custom_components.fortigate.coordinator import (
     FortiGateCoordinatorData,
     FortiGateDataUpdateCoordinator,
 )
-from tests.common import ENTRY_DATA, ENTRY_ID, INTERFACE_RESPONSE, UNIQUE_ID
+from tests.common import (
+    ENTRY_DATA,
+    ENTRY_ID,
+    INTERFACE_RESPONSE,
+    SDWAN_FORTIOS8_INTERFACE_MAP_RESPONSE,
+    UNIQUE_ID,
+)
 
 
 @pytest.fixture
@@ -93,6 +99,18 @@ async def test_fetch_optional_sdwan(coordinator) -> None:
     members = await coordinator._fetch_optional_sdwan()
     assert members[0]["name"] == "Cloudflare"
     assert len(members[0]["members"]) == 2
+
+    coordinator.api.async_get = AsyncMock(
+        return_value=SDWAN_FORTIOS8_INTERFACE_MAP_RESPONSE
+    )
+    mapped = await coordinator._fetch_optional_sdwan()
+    assert {item["name"] for item in mapped} == {"Cloudflare", "Cloudflare IPV6"}
+    cloudflare = next(item for item in mapped if item["name"] == "Cloudflare")
+    assert {member["interface"] for member in cloudflare["members"]} == {
+        "agg0.100",
+        "agg0.200",
+    }
+    assert all(member["status"] == "up" for member in cloudflare["members"])
 
     coordinator.api.async_get = AsyncMock(side_effect=FortiGateAPIError("nope"))
     assert await coordinator._fetch_optional_sdwan() == []
