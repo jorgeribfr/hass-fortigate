@@ -160,7 +160,6 @@ class FortiGateSystemSensor(FortiGateSensorBase):
         self._attr_native_unit_of_measurement = description.native_unit_of_measurement
         self._attr_state_class = description.state_class
         self._attr_entity_category = description.entity_category
-        self._attr_name = description.key.replace("_", " ").title()
 
     @property
     def native_value(self) -> float | str | None:

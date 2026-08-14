@@ -30,6 +30,7 @@
     "error": {
       "cannot_connect": "Cannot connect to FortiGate.",
       "invalid_auth": "Invalid API token.",
+      "invalid_vdom": "VDOM not found on this FortiGate.",
       "unsupported_version": "FortiOS version is too old.",
       "no_interfaces": "Select at least one interface."
     },

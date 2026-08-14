@@ -30,6 +30,7 @@
     "error": {
       "cannot_connect": "Cannot connect to FortiGate.",
       "invalid_auth": "Invalid API token.",
+      "invalid_vdom": "VDOM not found on this FortiGate.",
       "unsupported_version": "FortiOS version is too old.",
       "no_interfaces": "Select at least one interface."
     },
@@ -47,6 +48,17 @@
           "device_scan_interval": "Device scan interval (seconds)"
         }
       }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cpu_usage": { "name": "CPU usage" },
+      "memory_usage": { "name": "Memory usage" },
+      "disk_usage": { "name": "Disk usage" },
+      "sessions_ipv4": { "name": "IPv4 sessions" },
+      "sessions_ipv6": { "name": "IPv6 sessions" },
+      "session_setup_rate": { "name": "Session setup rate" },
+      "firmware_version": { "name": "Firmware version" }
     }
   }
 }
