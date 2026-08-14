@@ -1,0 +1,195 @@
+"""Sensor platform for FortiGate."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    PERCENTAGE,
+    UnitOfDataRate,
+    EntityCategory,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import CONF_INTERFACES, CONF_VDOM, DOMAIN
+from .coordinator import FortiGateDataUpdateCoordinator
+from .helpers import get_resource_current, slugify
+
+
+@dataclass(frozen=True, kw_only=True)
+class FortiGateSensorDescription(SensorEntityDescription):
+    """FortiGate sensor description."""
+
+    value_fn: Callable[[FortiGateDataUpdateCoordinator], float | str | None]
+
+
+SYSTEM_SENSORS: tuple[FortiGateSensorDescription, ...] = (
+    FortiGateSensorDescription(
+        key="cpu_usage",
+        translation_key="cpu_usage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: get_resource_current(coordinator.data.resources, "cpu"),
+    ),
+    FortiGateSensorDescription(
+        key="memory_usage",
+        translation_key="memory_usage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: get_resource_current(coordinator.data.resources, "mem"),
+    ),
+    FortiGateSensorDescription(
+        key="disk_usage",
+        translation_key="disk_usage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: get_resource_current(coordinator.data.resources, "disk"),
+    ),
+    FortiGateSensorDescription(
+        key="sessions_ipv4",
+        translation_key="sessions_ipv4",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: get_resource_current(coordinator.data.resources, "session"),
+    ),
+    FortiGateSensorDescription(
+        key="sessions_ipv6",
+        translation_key="sessions_ipv6",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: get_resource_current(coordinator.data.resources, "session6"),
+    ),
+    FortiGateSensorDescription(
+        key="session_setup_rate",
+        translation_key="session_setup_rate",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: get_resource_current(coordinator.data.resources, "setuprate"),
+    ),
+    FortiGateSensorDescription(
+        key="firmware_version",
+        translation_key="firmware_version",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda coordinator: _format_firmware(coordinator.data.status),
+    ),
+)
+
+
+def _format_firmware(status: dict[str, Any]) -> str | None:
+    version = status.get("version")
+    build = status.get("build")
+    if version and build is not None:
+        return f"{version} build {build}"
+    if version:
+        return str(version)
+    return None
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities,
+) -> None:
+    coordinator: FortiGateDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
+        "coordinator"
+    ]
+    entities: list[SensorEntity] = [
+        FortiGateSystemSensor(coordinator, entry, description)
+        for description in SYSTEM_SENSORS
+    ]
+
+    interfaces = entry.options.get(CONF_INTERFACES, entry.data[CONF_INTERFACES])
+    for interface in interfaces:
+        entities.append(
+            FortiGateInterfaceRateSensor(coordinator, entry, interface, "download")
+        )
+        entities.append(
+            FortiGateInterfaceRateSensor(coordinator, entry, interface, "upload")
+        )
+
+    async_add_entities(entities)
+
+
+class FortiGateSensorBase(CoordinatorEntity[FortiGateDataUpdateCoordinator], SensorEntity):
+    """Base FortiGate sensor."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: FortiGateDataUpdateCoordinator,
+        entry: ConfigEntry,
+    ) -> None:
+        super().__init__(coordinator)
+        self._entry = entry
+        vdom = entry.data[CONF_VDOM]
+        serial = coordinator.data.status.get("serial") or entry.unique_id or entry.entry_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{serial}_{vdom}")},
+            name=f"FortiGate {vdom}",
+            manufacturer="Fortinet",
+            model=(coordinator.data.status.get("results") or {}).get("model"),
+            sw_version=_format_firmware(coordinator.data.status),
+        )
+
+
+class FortiGateSystemSensor(FortiGateSensorBase):
+    """Static system metric sensor."""
+
+    entity_description: FortiGateSensorDescription
+
+    def __init__(
+        self,
+        coordinator: FortiGateDataUpdateCoordinator,
+        entry: ConfigEntry,
+        description: FortiGateSensorDescription,
+    ) -> None:
+        super().__init__(coordinator, entry)
+        self.entity_description = description
+        vdom_slug = slugify(entry.data[CONF_VDOM])
+        self._attr_unique_id = f"{entry.unique_id}_{description.key}"
+        self._attr_translation_key = description.translation_key
+        self._attr_entity_registry_enabled_default = True
+        self._attr_native_unit_of_measurement = description.native_unit_of_measurement
+        self._attr_state_class = description.state_class
+        self._attr_entity_category = description.entity_category
+        self._attr_name = description.key.replace("_", " ").title()
+
+    @property
+    def native_value(self) -> float | str | None:
+        return self.entity_description.value_fn(self.coordinator)
+
+
+class FortiGateInterfaceRateSensor(FortiGateSensorBase):
+    """Interface bandwidth rate sensor."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfDataRate.BYTES_PER_SECOND
+    _attr_device_class = SensorDeviceClass.DATA_RATE
+
+    def __init__(
+        self,
+        coordinator: FortiGateDataUpdateCoordinator,
+        entry: ConfigEntry,
+        interface: str,
+        direction: str,
+    ) -> None:
+        super().__init__(coordinator, entry)
+        self._interface = interface
+        self._direction = direction
+        self._attr_unique_id = f"{entry.unique_id}_interface_{interface}_{direction}"
+        self._attr_name = f"{interface} {direction}"
+
+    @property
+    def native_value(self) -> float | None:
+        rates = self.coordinator.data.interface_rates.get(self._interface)
+        if not rates:
+            return None
+        return rates.get(self._direction)

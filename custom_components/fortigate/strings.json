@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "FortiGate connection",
+        "description": "Connect to a FortiGate VDOM via REST API.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "token": "API token",
+          "vdom": "VDOM",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      },
+      "interfaces": {
+        "title": "Select interfaces",
+        "description": "Choose interfaces to monitor for bandwidth.",
+        "data": {
+          "interfaces": "Interfaces"
+        }
+      },
+      "intervals": {
+        "title": "Polling intervals",
+        "data": {
+          "stats_interval": "Stats interval (seconds)",
+          "device_scan_interval": "Device scan interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to FortiGate.",
+      "invalid_auth": "Invalid API token.",
+      "unsupported_version": "FortiOS version is too old.",
+      "no_interfaces": "Select at least one interface."
+    },
+    "abort": {
+      "already_configured": "This VDOM is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "FortiGate options",
+        "data": {
+          "interfaces": "Interfaces",
+          "stats_interval": "Stats interval (seconds)",
+          "device_scan_interval": "Device scan interval (seconds)"
+        }
+      }
+    }
+  }
+}

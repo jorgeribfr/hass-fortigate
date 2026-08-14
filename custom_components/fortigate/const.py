@@ -1,0 +1,28 @@
+"""Constants for the FortiGate integration."""
+
+DOMAIN = "fortigate"
+
+CONF_VDOM = "vdom"
+CONF_INTERFACES = "interfaces"
+CONF_STATS_INTERVAL = "stats_interval"
+CONF_DEVICE_SCAN_INTERVAL = "device_scan_interval"
+
+DEFAULT_HOST = "192.168.1.1"
+DEFAULT_PORT = 443
+DEFAULT_VDOM = "root"
+DEFAULT_VERIFY_SSL = False
+DEFAULT_STATS_INTERVAL = 60
+DEFAULT_DEVICE_SCAN_INTERVAL = 30
+REST_TIMEOUT = 15
+MINIMUM_SUPPORTED_VERSION = "6.4.3"
+
+API_MONITOR_SYSTEM_STATUS = "monitor/system/status"
+API_MONITOR_RESOURCE_USAGE = "monitor/system/resource/usage"
+API_MONITOR_INTERFACES = "monitor/system/interface"
+API_MONITOR_DEVICES = "monitor/user/device/query"
+API_MONITOR_HA_PEER = "monitor/system/ha-peer"
+API_MONITOR_SDWAN_HEALTH = "monitor/virtual-wan/health-check"
+API_CMDB_VDOM_LIST = "cmdb/system/vdom"
+
+SIGNAL_DEVICE_NEW = "fortigate-device-new-{entry_id}"
+SIGNAL_DEVICE_UPDATE = "fortigate-device-update-{entry_id}"
