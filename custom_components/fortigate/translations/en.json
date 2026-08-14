@@ -3,13 +3,19 @@
     "step": {
       "user": {
         "title": "FortiGate connection",
-        "description": "Connect to a FortiGate VDOM via REST API.",
+        "description": "Connect to your FortiGate firewall via REST API.",
         "data": {
           "host": "Host",
           "port": "Port",
           "token": "API token",
-          "vdom": "VDOM",
           "verify_ssl": "Verify SSL certificate"
+        }
+      },
+      "vdom": {
+        "title": "Select VDOM",
+        "description": "Choose the virtual domain to monitor.",
+        "data": {
+          "vdom": "VDOM"
         }
       },
       "interfaces": {
@@ -31,6 +37,7 @@
       "cannot_connect": "Cannot connect to FortiGate.",
       "invalid_auth": "Invalid API token.",
       "invalid_vdom": "VDOM not found on this FortiGate.",
+      "no_vdoms": "No VDOMs were returned by the FortiGate.",
       "unsupported_version": "FortiOS version is too old.",
       "no_interfaces": "Select at least one interface."
     },

@@ -8,6 +8,7 @@ from typing import Any
 import aiohttp
 
 from .const import REST_TIMEOUT
+from .helpers import format_interface_label
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,6 +86,54 @@ class FortiGateAPI:
         if not isinstance(results, list):
             return []
         return [item["name"] for item in results if isinstance(item, dict) and item.get("name")]
+
+    async def async_list_vdom_choices(self) -> dict[str, str]:
+        """Return VDOM name -> label map for config flow selectors."""
+        data = await self.async_get("cmdb/system/vdom")
+        results = data.get("results", [])
+        if not isinstance(results, list):
+            return {}
+        choices: dict[str, str] = {}
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            if not name:
+                continue
+            short_name = str(item.get("short-name") or "").strip()
+            if short_name and short_name != name:
+                choices[name] = f"{name} ({short_name})"
+            else:
+                choices[name] = name
+        return choices
+
+    async def async_list_interface_choices(
+        self,
+        *,
+        linked_only: bool = False,
+    ) -> dict[str, str]:
+        """Return interface name -> descriptive label for config flow selectors."""
+        monitor = await self.async_list_interfaces()
+        cmdb_map: dict[str, dict[str, Any]] = {}
+        try:
+            cmdb_data = await self.async_get("cmdb/system/interface")
+            for item in cmdb_data.get("results", []):
+                if isinstance(item, dict) and item.get("name"):
+                    cmdb_map[item["name"]] = item
+        except FortiGateAPIError:
+            _LOGGER.debug("CMDB interface list unavailable; using monitor data only")
+
+        choices: dict[str, str] = {}
+        for name, iface in monitor.items():
+            if linked_only and not (iface.get("link") or iface.get("ip")):
+                continue
+            choices[name] = format_interface_label(name, iface, cmdb_map.get(name))
+
+        if linked_only and not choices:
+            for name, iface in monitor.items():
+                choices[name] = format_interface_label(name, iface, cmdb_map.get(name))
+
+        return choices
 
     async def async_list_interfaces(self) -> dict[str, dict[str, Any]]:
         """Return interface map keyed by interface name."""

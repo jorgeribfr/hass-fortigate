@@ -40,7 +40,11 @@ _LOGGER = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def _temporary_api(data: dict[str, Any]) -> AsyncIterator[FortiGateAPI]:
+async def _temporary_api(
+    data: dict[str, Any],
+    *,
+    vdom: str | None = None,
+) -> AsyncIterator[FortiGateAPI]:
     """Create a short-lived API client and close its session."""
     session = ClientSession(connector=TCPConnector(ssl=data[CONF_VERIFY_SSL]))
     try:
@@ -49,7 +53,7 @@ async def _temporary_api(data: dict[str, Any]) -> AsyncIterator[FortiGateAPI]:
             data[CONF_HOST],
             data[CONF_PORT],
             data[CONF_TOKEN],
-            data[CONF_VDOM],
+            vdom or data.get(CONF_VDOM, DEFAULT_VDOM),
             data[CONF_VERIFY_SSL],
         )
     finally:
@@ -63,6 +67,8 @@ class FortiGateConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
+        self._serial: str | None = None
+        self._vdom_choices: dict[str, str] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -75,7 +81,6 @@ class FortiGateConfigFlow(ConfigFlow, domain=DOMAIN):
                         vol.Required(CONF_HOST, default=DEFAULT_HOST): str,
                         vol.Required(CONF_PORT, default=DEFAULT_PORT): cv.port,
                         vol.Required(CONF_TOKEN): str,
-                        vol.Required(CONF_VDOM, default=DEFAULT_VDOM): str,
                         vol.Optional(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): bool,
                     }
                 ),
@@ -85,43 +90,51 @@ class FortiGateConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         try:
-            status = await self._validate_connection()
+            status, vdom_choices = await self._validate_connection()
         except FortiGateAuthError:
             errors["base"] = "invalid_auth"
         except FortiGateConnectionError:
             errors["base"] = "cannot_connect"
-        except ValueError as err:
-            if "VDOM" in str(err):
-                errors["base"] = "invalid_vdom"
-            else:
-                errors["base"] = "unsupported_version"
+        except ValueError:
+            errors["base"] = "unsupported_version"
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Unexpected error validating FortiGate")
             errors["base"] = "cannot_connect"
         else:
-            serial = status.get("serial")
-            vdom = self._data[CONF_VDOM]
-            if not serial:
+            self._serial = status.get("serial")
+            self._vdom_choices = vdom_choices
+            if not self._serial:
                 errors["base"] = "cannot_connect"
+            elif not self._vdom_choices:
+                errors["base"] = "no_vdoms"
             else:
-                await self.async_set_unique_id(f"{serial}_{vdom}")
-                self._abort_if_unique_id_configured()
-                return await self.async_step_interfaces()
+                return await self.async_step_vdom()
 
         return self.async_show_form(step_id="user", data_schema=self._user_schema(), errors=errors)
+
+    async def async_step_vdom(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is None:
+            return self.async_show_form(
+                step_id="vdom",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(CONF_VDOM): vol.In(self._vdom_choices),
+                    }
+                ),
+            )
+
+        self._data[CONF_VDOM] = user_input[CONF_VDOM]
+        await self.async_set_unique_id(f"{self._serial}_{self._data[CONF_VDOM]}")
+        self._abort_if_unique_id_configured()
+        return await self.async_step_interfaces()
 
     async def async_step_interfaces(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         async with _temporary_api(self._data) as api:
-            interfaces = await api.async_list_interfaces()
-            linked = {
-                name: name
-                for name, iface in interfaces.items()
-                if iface.get("link") or iface.get("ip")
-            }
-            if not linked:
-                linked = {name: name for name in interfaces}
+            linked = await api.async_list_interface_choices(linked_only=True)
 
             if user_input is None:
                 return self.async_show_form(
@@ -179,7 +192,6 @@ class FortiGateConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_HOST, default=self._data.get(CONF_HOST, DEFAULT_HOST)): str,
                 vol.Required(CONF_PORT, default=self._data.get(CONF_PORT, DEFAULT_PORT)): cv.port,
                 vol.Required(CONF_TOKEN, default=self._data.get(CONF_TOKEN, "")): str,
-                vol.Required(CONF_VDOM, default=self._data.get(CONF_VDOM, DEFAULT_VDOM)): str,
                 vol.Optional(
                     CONF_VERIFY_SSL,
                     default=self._data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
@@ -187,19 +199,15 @@ class FortiGateConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
 
-    async def _validate_connection(self) -> dict[str, Any]:
-        async with _temporary_api(self._data) as api:
+    async def _validate_connection(self) -> tuple[dict[str, Any], dict[str, str]]:
+        async with _temporary_api(self._data, vdom=DEFAULT_VDOM) as api:
             status = await api.async_get("monitor/system/status")
             version = status.get("version")
             if version and AwesomeVersion(str(version)) < AwesomeVersion(MINIMUM_SUPPORTED_VERSION):
                 raise ValueError(f"Unsupported FortiOS version: {version}")
 
-            vdoms = await api.async_list_vdoms()
-            vdom = self._data[CONF_VDOM]
-            if vdoms and vdom not in vdoms:
-                raise ValueError(f"VDOM not found: {vdom}")
-
-            return status
+            vdom_choices = await api.async_list_vdom_choices()
+            return status, vdom_choices
 
 
 class FortiGateOptionsFlowHandler(OptionsFlow):
@@ -216,8 +224,7 @@ class FortiGateOptionsFlowHandler(OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
 
         async with _temporary_api(entry.data) as api:
-            interfaces = await api.async_list_interfaces()
-            choices = {name: name for name in interfaces}
+            choices = await api.async_list_interface_choices(linked_only=False)
 
         return self.async_show_form(
             step_id="init",

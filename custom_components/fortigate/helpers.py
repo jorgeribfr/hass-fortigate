@@ -44,3 +44,38 @@ def slugify(value: str) -> str:
         elif out and out[-1] != "_":
             out.append("_")
     return "".join(out).strip("_") or "unknown"
+
+
+def format_interface_label(
+    name: str,
+    monitor: dict[str, Any],
+    cmdb: dict[str, Any] | None = None,
+) -> str:
+    """Build a human-readable interface label for config flow selectors."""
+    cmdb = cmdb or {}
+    details: list[str] = []
+
+    for field in ("alias", "description"):
+        value = str(monitor.get(field) or cmdb.get(field) or "").strip()
+        if value and value not in details:
+            details.append(value)
+
+    iface_type = str(cmdb.get("type") or monitor.get("type") or "").strip()
+    if iface_type:
+        details.append(iface_type)
+
+    role = str(cmdb.get("role") or "").strip()
+    if role:
+        details.append(f"role {role}")
+
+    ip = monitor.get("ip")
+    if not ip or ip == "0.0.0.0":
+        cmdb_ip = str(cmdb.get("ip") or "").split()
+        ip = cmdb_ip[0] if cmdb_ip else None
+    if ip and ip != "0.0.0.0":
+        details.append(str(ip))
+
+    details.append("link up" if monitor.get("link") else "link down")
+
+    return f"{name} ({', '.join(details)})"
+
