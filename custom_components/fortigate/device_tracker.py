@@ -129,7 +129,7 @@ class FortiGateDeviceTracker(ScannerEntity):
         return DeviceInfo(
             identifiers={(DOMAIN, f"{self._entry.unique_id}_device_{self._mac}")},
             name=display_name,
-            via_device={(DOMAIN, f"{self._entry.unique_id}")},
+            via_device=(DOMAIN, f"{self._entry.unique_id}"),
             manufacturer=self._device.get("hardware_vendor"),
             model=self._device.get("hardware_type") or self._device.get("device_type"),
         )
