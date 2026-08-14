@@ -7,12 +7,12 @@ from typing import Any
 from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.entity import DeviceInfo
 
 from .const import DOMAIN, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE
 from .device_manager import FortiGateDeviceManager
-from .helpers import get_device_display_name, get_device_mac
+from .helpers import get_device_display_name
 
 DEVICE_ICONS = {
     "iphone": "mdi:cellphone",
@@ -72,15 +72,21 @@ class FortiGateDeviceTracker(ScannerEntity):
         self._manager = manager
         self._mac = mac
         self._device = device
-        self._attr_unique_id = f"{entry.unique_id}_device_{mac}"
-        self._attr_mac_address = mac
+        formatted_mac = dr.format_mac(mac)
+        # ScannerEntity.unique_id is the MAC so other router/Wi-Fi trackers
+        # can match this client via CONNECTION_NETWORK_MAC.
+        self._attr_unique_id = formatted_mac
+        self._attr_mac_address = formatted_mac
         self._apply_device(device)
 
     def _apply_device(self, device: dict[str, Any]) -> None:
         self._device = device
         display_name = get_device_display_name(device, self._mac)
         self._attr_name = display_name
-        self._attr_hostname = display_name
+        hostname = str(
+            device.get("hostname") or device.get("rdns_hostname") or ""
+        ).strip()
+        self._attr_hostname = hostname or None
         self._attr_ip_address = device.get("ipv4_address")
         family = str(
             device.get("hardware_family")
@@ -121,15 +127,4 @@ class FortiGateDeviceTracker(ScannerEntity):
                 SIGNAL_DEVICE_UPDATE.format(entry_id=self._entry.entry_id),
                 handle_update,
             )
-        )
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        display_name = get_device_display_name(self._device, self._mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.unique_id}_device_{self._mac}")},
-            name=display_name,
-            via_device=(DOMAIN, f"{self._entry.unique_id}"),
-            manufacturer=self._device.get("hardware_vendor"),
-            model=self._device.get("hardware_type") or self._device.get("device_type"),
         )
