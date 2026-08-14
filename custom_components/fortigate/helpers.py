@@ -34,6 +34,35 @@ def get_resource_current(resources: dict[str, Any], key: str) -> float | None:
     return float(current)
 
 
+def get_device_display_name(device: dict[str, Any], mac: str) -> str:
+    """Build a friendly device name for HA entities and the device registry."""
+    mac = mac.upper()
+    hostname = str(device.get("hostname") or "").strip()
+    if hostname:
+        return hostname
+
+    ip = str(device.get("ipv4_address") or "").strip()
+    vendor = str(device.get("hardware_vendor") or "").strip()
+    os_name = str(device.get("os_name") or "").strip()
+    hw_type = str(device.get("hardware_type") or "").strip()
+    device_type = str(device.get("device_type") or "").strip()
+    mac_suffix = mac[-8:]
+
+    if os_name and ip:
+        return f"{os_name} ({ip})"
+    if vendor and ip:
+        return f"{vendor} ({ip})"
+    if vendor:
+        return f"{vendor} {mac_suffix}"
+    if hw_type and hw_type.lower() != "unknown":
+        return f"{hw_type} ({ip})" if ip else f"{hw_type} {mac_suffix}"
+    if device_type and device_type.lower() != "unknown":
+        return f"{device_type} ({ip})" if ip else f"{device_type} {mac_suffix}"
+    if ip:
+        return f"Device {ip}"
+    return mac
+
+
 def slugify(value: str) -> str:
     """Create a safe slug for entity IDs."""
     slug = value.lower().strip()

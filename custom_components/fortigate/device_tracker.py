@@ -10,9 +10,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 
-from .const import CONF_VDOM, DOMAIN, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE
+from .const import DOMAIN, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE
 from .device_manager import FortiGateDeviceManager
-from .helpers import get_device_mac, slugify
+from .helpers import get_device_display_name, get_device_mac
 
 DEVICE_ICONS = {
     "iphone": "mdi:cellphone",
@@ -22,6 +22,8 @@ DEVICE_ICONS = {
     "printer": "mdi:printer",
     "television": "mdi:television",
     "router": "mdi:router-wireless",
+    "microsoft": "mdi:microsoft-windows",
+    "nvidia": "mdi:nvidia",
 }
 
 
@@ -70,17 +72,22 @@ class FortiGateDeviceTracker(ScannerEntity):
         self._manager = manager
         self._mac = mac
         self._device = device
-        hostname = device.get("hostname") or mac.replace(":", "_")
-        self._attr_name = f"{entry.data[CONF_VDOM]} {hostname}"
         self._attr_unique_id = f"{entry.unique_id}_device_{mac}"
         self._attr_mac_address = mac
         self._apply_device(device)
 
     def _apply_device(self, device: dict[str, Any]) -> None:
         self._device = device
-        self._attr_hostname = device.get("hostname")
+        display_name = get_device_display_name(device, self._mac)
+        self._attr_name = display_name
+        self._attr_hostname = display_name
         self._attr_ip_address = device.get("ipv4_address")
-        family = str(device.get("hardware_family") or device.get("device_type") or "").lower()
+        family = str(
+            device.get("hardware_family")
+            or device.get("hardware_vendor")
+            or device.get("device_type")
+            or ""
+        ).lower()
         self._attr_icon = DEVICE_ICONS.get(family, "mdi:lan-connect")
         self._is_online = bool(device.get("is_online"))
         self._attr_extra_state_attributes = {
@@ -92,6 +99,7 @@ class FortiGateDeviceTracker(ScannerEntity):
             "os_version": device.get("os_version"),
             "last_seen": device.get("last_seen"),
             "online_interfaces": device.get("online_interfaces"),
+            "fortigate_hostname": device.get("hostname"),
         }
 
     @property
@@ -116,11 +124,11 @@ class FortiGateDeviceTracker(ScannerEntity):
 
     @property
     def device_info(self) -> DeviceInfo:
-        vdom = self._entry.data[CONF_VDOM]
+        display_name = get_device_display_name(self._device, self._mac)
         return DeviceInfo(
             identifiers={(DOMAIN, f"{self._entry.unique_id}_device_{self._mac}")},
-            name=self._attr_hostname or self._mac,
+            name=display_name,
             via_device={(DOMAIN, f"{self._entry.unique_id}")},
             manufacturer=self._device.get("hardware_vendor"),
-            model=self._device.get("hardware_type"),
+            model=self._device.get("hardware_type") or self._device.get("device_type"),
         )
