@@ -8,6 +8,7 @@ from custom_components.fortigate.helpers import (
     get_device_display_name,
     get_device_mac,
     get_resource_current,
+    parse_sdwan_health_is_on,
     slugify,
 )
 
@@ -90,3 +91,21 @@ def test_format_interface_label() -> None:
 
     cmdb_ip = format_interface_label("wan1", {"link": True}, {"ip": "10.0.0.1 255.255.255.0"})
     assert "10.0.0.1" in cmdb_ip
+
+
+def test_parse_sdwan_health_is_on() -> None:
+    assert parse_sdwan_health_is_on({"status": "up"}) is True
+    assert parse_sdwan_health_is_on({"status": True}) is True
+    assert parse_sdwan_health_is_on({"status": 1}) is True
+    assert parse_sdwan_health_is_on({"status": 0}) is False
+    assert parse_sdwan_health_is_on({"state": "alive"}) is True
+    assert parse_sdwan_health_is_on({"link": "up"}) is True
+    assert parse_sdwan_health_is_on({"status": "dead"}) is False
+    assert parse_sdwan_health_is_on({"state": "fail"}) is False
+    assert parse_sdwan_health_is_on({}) is None
+    assert parse_sdwan_health_is_on({"status": "unexpected"}) is None
+    assert parse_sdwan_health_is_on({"members": "bad"}) is None
+    assert parse_sdwan_health_is_on({"members": [{"state": "alive"}]}) is True
+    assert parse_sdwan_health_is_on({"members": [{"state": "dead"}]}) is False
+    assert parse_sdwan_health_is_on({"members": [{"state": "dead"}, {"state": "alive"}]}) is True
+    assert parse_sdwan_health_is_on({"members": ["bad", {}]}) is None

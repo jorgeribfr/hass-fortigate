@@ -79,6 +79,21 @@ async def test_fetch_optional_sdwan(coordinator) -> None:
     sdwan = await coordinator._fetch_optional_sdwan()
     assert sdwan[0]["name"] == "wan1"
 
+    coordinator.api.async_get = AsyncMock(
+        return_value={
+            "results": {
+                "Cloudflare": [
+                    {"interface": "wan1", "state": "alive"},
+                    {"interface": "wan2", "state": "dead"},
+                ],
+                "ignored": "value",
+            }
+        }
+    )
+    members = await coordinator._fetch_optional_sdwan()
+    assert members[0]["name"] == "Cloudflare"
+    assert len(members[0]["members"]) == 2
+
     coordinator.api.async_get = AsyncMock(side_effect=FortiGateAPIError("nope"))
     assert await coordinator._fetch_optional_sdwan() == []
 

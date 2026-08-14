@@ -16,7 +16,12 @@ from custom_components.fortigate.coordinator import (
     FortiGateCoordinatorData,
     FortiGateDataUpdateCoordinator,
 )
-from tests.common import HA_PEER_RESPONSE, SDWAN_LIST_RESPONSE, STATUS_RESPONSE
+from tests.common import (
+    HA_PEER_RESPONSE,
+    SDWAN_FORTIOS8_RESPONSE,
+    SDWAN_LIST_RESPONSE,
+    STATUS_RESPONSE,
+)
 
 
 @pytest.fixture
@@ -87,3 +92,13 @@ def test_sdwan_health_sensor(mock_config_entry, loaded_coordinator) -> None:
         0,
     )
     assert fallback.unique_id.endswith("fallback")
+
+
+def test_sdwan_health_sensor_fortios8_members(
+    mock_config_entry, loaded_coordinator
+) -> None:
+    loaded_coordinator.data.sdwan_health = SDWAN_FORTIOS8_RESPONSE["results"]
+    alive = FortiGateSdwanHealthSensor(loaded_coordinator, mock_config_entry, {}, 0)
+    dead = FortiGateSdwanHealthSensor(loaded_coordinator, mock_config_entry, {}, 1)
+    assert alive.is_on is True
+    assert dead.is_on is False

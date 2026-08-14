@@ -125,3 +125,42 @@ SDWAN_DICT_RESPONSE = {
         "wan2": {"status": "dead"},
     }
 }
+
+SDWAN_FORTIOS8_RESPONSE = {
+    "results": [
+        {
+            "name": "Cloudflare",
+            "members": [
+                {
+                    "interface": "wan1",
+                    "state": "alive",
+                    "latency": 0.05,
+                    "jitter": 0.01,
+                    "packet_loss": 0.0,
+                }
+            ],
+        },
+        {
+            "name": "Cloudflare IPV6",
+            "members": [
+                {
+                    "interface": "wan1",
+                    "state": "dead",
+                    "packet_loss": 100.0,
+                }
+            ],
+        },
+    ]
+}
+
+SDWAN_DICT_MEMBERS_RESPONSE = {
+    "results": {
+        "Cloudflare": [
+            {"interface": "wan1", "state": "alive"},
+            {"interface": "wan2", "state": "dead"},
+        ],
+        "Cloudflare IPV6": [
+            {"interface": "wan1", "state": "alive"},
+        ],
+    }
+}

@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_VDOM, DOMAIN
 from .coordinator import FortiGateDataUpdateCoordinator
-from .helpers import slugify
+from .helpers import parse_sdwan_health_is_on, slugify
 
 
 async def async_setup_entry(
@@ -111,12 +111,4 @@ class FortiGateSdwanHealthSensor(FortiGateBinarySensorBase):
         if self._index >= len(self.coordinator.data.sdwan_health):
             return None
         check = self.coordinator.data.sdwan_health[self._index]
-        status = check.get("status")
-        if isinstance(status, bool):
-            return status
-        if isinstance(status, (int, float)):
-            return status > 0
-        status_text = str(status or check.get("state", "")).lower()
-        if not status_text:
-            return None
-        return status_text in {"up", "pass", "alive", "ok", "true"}
+        return parse_sdwan_health_is_on(check)

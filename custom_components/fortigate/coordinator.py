@@ -110,11 +110,15 @@ class FortiGateDataUpdateCoordinator(DataUpdateCoordinator[FortiGateCoordinatorD
         if isinstance(results, list):
             return [item for item in results if isinstance(item, dict)]
         if isinstance(results, dict):
-            return [
-                {"name": name, **value}
-                for name, value in results.items()
-                if isinstance(value, dict)
-            ]
+            items: list[dict[str, Any]] = []
+            for name, value in results.items():
+                if isinstance(value, dict):
+                    items.append({"name": name, **value})
+                elif isinstance(value, list):
+                    members = [member for member in value if isinstance(member, dict)]
+                    if members:
+                        items.append({"name": name, "members": members})
+            return items
         return []
 
     def _compute_rates(

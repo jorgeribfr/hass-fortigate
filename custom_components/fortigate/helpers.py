@@ -4,6 +4,51 @@ from __future__ import annotations
 
 from typing import Any
 
+_HEALTHY_SDWAN_STATES = frozenset({"up", "pass", "alive", "ok", "true", "good"})
+_UNHEALTHY_SDWAN_STATES = frozenset(
+    {"down", "fail", "dead", "false", "error", "offline", "inactive"}
+)
+
+
+def _sdwan_status_from_fields(item: dict[str, Any]) -> bool | None:
+    """Parse one SD-WAN health payload fragment into on/off/unknown."""
+    status = item.get("status")
+    if isinstance(status, bool):
+        return status
+    if isinstance(status, (int, float)):
+        return status > 0
+    status_text = str(
+        status or item.get("state") or item.get("link") or ""
+    ).lower().strip()
+    if not status_text:
+        return None
+    if status_text in _HEALTHY_SDWAN_STATES:
+        return True
+    if status_text in _UNHEALTHY_SDWAN_STATES:
+        return False
+    return None
+
+
+def parse_sdwan_health_is_on(check: dict[str, Any]) -> bool | None:
+    """Return health-check pass/fail across FortiOS SD-WAN payload shapes."""
+    direct = _sdwan_status_from_fields(check)
+    if direct is not None:
+        return direct
+
+    members = check.get("members")
+    if not isinstance(members, list):
+        return None
+
+    member_states = [
+        _sdwan_status_from_fields(member)
+        for member in members
+        if isinstance(member, dict)
+    ]
+    known = [state for state in member_states if state is not None]
+    if not known:
+        return None
+    return any(known)
+
 
 def get_device_mac(device: dict[str, Any]) -> str | None:
     """Extract master MAC from a FortiOS device record (v7 and v8 shapes)."""
