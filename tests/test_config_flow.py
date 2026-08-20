@@ -35,9 +35,17 @@ def user_input():
 
 
 async def test_config_flow_success(hass, user_input, api_responses) -> None:
-    with patch(
-        "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
-        new=AsyncMock(side_effect=lambda path, params=None: api_responses[path]),
+    # Prevent full integration setup on CREATE_ENTRY — setup is covered in
+    # test_init.py, and loading platforms here leaves aiohttp shutdown threads.
+    with (
+        patch(
+            "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+            new=AsyncMock(side_effect=lambda path, params=None: api_responses[path]),
+        ),
+        patch(
+            "custom_components.fortigate.async_setup_entry",
+            return_value=True,
+        ) as mock_setup,
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": "user"}, data=user_input
@@ -61,8 +69,10 @@ async def test_config_flow_success(hass, user_input, api_responses) -> None:
             result["flow_id"],
             {CONF_STATS_INTERVAL: 60, CONF_DEVICE_SCAN_INTERVAL: 30},
         )
+        await hass.async_block_till_done()
         assert result["type"] == FlowResultType.CREATE_ENTRY
         assert result["title"] == "192.168.1.230 (HOME)"
+        assert mock_setup.call_count == 1
 
 
 async def test_config_flow_initial_form(hass) -> None:

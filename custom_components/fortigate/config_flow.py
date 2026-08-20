@@ -43,10 +43,16 @@ def _build_api(
     *,
     vdom: str | None = None,
 ) -> FortiGateAPI:
-    """Build an API client using Home Assistant's shared aiohttp session."""
+    """Build an API client using Home Assistant's shared aiohttp session.
+
+    Always use the default HA session. Per-request SSL verification is handled
+    by FortiGateAPI via the ``ssl=`` argument — creating a separate
+    verify_ssl=False session leaves aiohttp ``_run_safe_shutdown_loop`` threads
+    that fail pytest-homeassistant cleanup.
+    """
     verify_ssl = data[CONF_VERIFY_SSL]
     return FortiGateAPI(
-        async_get_clientsession(hass, verify_ssl=verify_ssl),
+        async_get_clientsession(hass),
         data[CONF_HOST],
         data[CONF_PORT],
         data[CONF_TOKEN],
