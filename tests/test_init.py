@@ -35,7 +35,18 @@ async def test_setup_and_unload_entry(hass, mock_config_entry, mock_api, mock_dn
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    assert mock_config_entry.entry_id not in hass.data[DOMAIN]
+    assert DOMAIN not in hass.data
+
+
+async def test_unload_without_domain_data(hass, mock_config_entry) -> None:
+    """Unload must tolerate setup never storing domain data."""
+    with patch.object(
+        hass.config_entries,
+        "async_unload_platforms",
+        new=AsyncMock(return_value=True),
+    ):
+        assert await async_unload_entry(hass, mock_config_entry) is True
+    assert DOMAIN not in hass.data
 
 
 async def test_setup_entry_non_dict_status_results(hass, api_responses, mock_dns) -> None:

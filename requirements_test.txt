@@ -1,4 +1,6 @@
 pytest>=8.0
 pytest-asyncio>=0.24
 pytest-cov>=5.0
-pytest-homeassistant-custom-component>=0.13.205
+# 0.13.300+ ignores aiohttp/pycares `_run_safe_shutdown_loop` leftover threads.
+# Requires Python >=3.13 (Home Assistant 2025.3+).
+pytest-homeassistant-custom-component>=0.13.300
