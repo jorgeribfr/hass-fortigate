@@ -107,3 +107,13 @@ def test_device_manager_get_device(hass) -> None:
     assert manager.get_device("missing") is None
     assert manager.signal_device_update.endswith(ENTRY_ID)
     assert manager.signal_device_new.endswith(ENTRY_ID)
+
+
+def test_device_manager_clear(hass) -> None:
+    api = AsyncMock()
+    manager = FortiGateDeviceManager(hass, ENTRY_ID, api)
+    manager.devices["AA:BB:CC:DD:EE:FF"] = {"hostname": "test"}
+    manager._rdns_cache["192.168.1.51"] = "host.local"
+    manager.clear()
+    assert manager.devices == {}
+    assert manager.get_device("AA:BB:CC:DD:EE:FF") is None

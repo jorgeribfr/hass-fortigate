@@ -187,7 +187,7 @@ async def test_unload_failure_keeps_data(hass, mock_config_entry, mock_api, mock
 
 
 def test_platforms_constant() -> None:
-    assert len(PLATFORMS) == 3
+    assert len(PLATFORMS) == 4
 
 
 async def test_cleanup_unnamed_devices(hass, mock_config_entry) -> None:

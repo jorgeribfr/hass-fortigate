@@ -34,3 +34,4 @@ API_CMDB_VDOM_LIST = "cmdb/system/vdom"
 
 SIGNAL_DEVICE_NEW = "fortigate-device-new-{entry_id}"
 SIGNAL_DEVICE_UPDATE = "fortigate-device-update-{entry_id}"
+SIGNAL_DEVICES_CLEARED = "fortigate-devices-cleared-{entry_id}"

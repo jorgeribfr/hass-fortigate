@@ -69,6 +69,9 @@
       "sessions_ipv6": { "name": "IPv6 sessions" },
       "session_setup_rate": { "name": "Session setup rate" },
       "firmware_version": { "name": "Firmware version" }
+    },
+    "button": {
+      "clear_tracked_devices": { "name": "Clear tracked devices" }
     }
   }
 }

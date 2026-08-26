@@ -8,7 +8,12 @@ import pytest
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from custom_components.fortigate.const import DOMAIN, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE
+from custom_components.fortigate.const import (
+    DOMAIN,
+    SIGNAL_DEVICE_NEW,
+    SIGNAL_DEVICE_UPDATE,
+    SIGNAL_DEVICES_CLEARED,
+)
 from custom_components.fortigate.device_tracker import FortiGateDeviceTracker, async_setup_entry
 from custom_components.fortigate.device_manager import FortiGateDeviceManager
 
@@ -119,6 +124,14 @@ async def test_device_tracker_skips_already_tracked(hass, mock_config_entry) -> 
     async_dispatcher_send(hass, SIGNAL_DEVICE_NEW.format(entry_id=mock_config_entry.entry_id))
     await hass.async_block_till_done()
     assert len(added) == 1
+
+    async_dispatcher_send(
+        hass, SIGNAL_DEVICES_CLEARED.format(entry_id=mock_config_entry.entry_id)
+    )
+    await hass.async_block_till_done()
+    async_dispatcher_send(hass, SIGNAL_DEVICE_NEW.format(entry_id=mock_config_entry.entry_id))
+    await hass.async_block_till_done()
+    assert len(added) == 2
 
 
 def test_device_tracker_mac_identity(mock_config_entry) -> None:

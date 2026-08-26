@@ -6,16 +6,20 @@ import asyncio
 import logging
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .api import FortiGateAPI, FortiGateAPIError
 from .const import (
     API_MONITOR_DEVICES,
     DEVICE_RDNS_HOSTNAME,
+    DOMAIN,
     RDNS_LOOKUP_CONCURRENCY,
     SIGNAL_DEVICE_NEW,
     SIGNAL_DEVICE_UPDATE,
+    SIGNAL_DEVICES_CLEARED,
 )
 from .dns import async_lookup_ptr
 from .helpers import get_device_mac
@@ -119,3 +123,51 @@ class FortiGateDeviceManager:
     @callback
     def get_device(self, mac: str) -> dict[str, Any] | None:
         return self.devices.get(mac.upper())
+
+    def clear(self) -> None:
+        """Forget all discovered clients until the next FortiGate poll."""
+        self.devices.clear()
+        self._rdns_cache.clear()
+
+
+def async_clear_tracked_devices(hass: HomeAssistant, entry: ConfigEntry) -> int:
+    """Remove tracked client entities and devices for a config entry.
+
+    Keeps the FortiGate hub. Devices that also belong to another integration
+    are unlinked from this entry instead of deleted. Online clients reappear
+    on the next scan if device tracking is still enabled.
+    """
+    entity_reg = er.async_get(hass)
+    device_reg = dr.async_get(hass)
+
+    removed = 0
+    for entity in list(entity_reg.entities.values()):
+        if entity.config_entry_id != entry.entry_id or entity.domain != "device_tracker":
+            continue
+        entity_reg.async_remove(entity.entity_id)
+        removed += 1
+
+    hub_ids = {
+        device.id
+        for device in device_reg.devices.values()
+        if entry.entry_id in device.config_entries
+        and any(ident[0] == DOMAIN for ident in device.identifiers)
+    }
+    for device in list(device_reg.devices.values()):
+        if entry.entry_id not in device.config_entries or device.id in hub_ids:
+            continue
+        if len(device.config_entries) > 1:
+            device_reg.async_update_device(
+                device.id, remove_config_entry_id=entry.entry_id
+            )
+            continue
+        device_reg.async_remove_device(device.id)
+
+    stored = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
+    manager = stored.get("device_manager")
+    if manager is not None:
+        manager.clear()
+
+    async_dispatcher_send(hass, SIGNAL_DEVICES_CLEARED.format(entry_id=entry.entry_id))
+    _LOGGER.info("Cleared %s tracked FortiGate device entities", removed)
+    return removed

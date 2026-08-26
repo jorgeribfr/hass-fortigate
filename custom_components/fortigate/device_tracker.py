@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import DOMAIN, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE
+from .const import DOMAIN, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE, SIGNAL_DEVICES_CLEARED
 from .device_manager import FortiGateDeviceManager
 from .helpers import get_device_display_name
 
@@ -54,6 +54,13 @@ async def async_setup_entry(
             hass,
             SIGNAL_DEVICE_NEW.format(entry_id=entry.entry_id),
             lambda: update_devices(),
+        )
+    )
+    entry.async_on_unload(
+        async_dispatcher_connect(
+            hass,
+            SIGNAL_DEVICES_CLEARED.format(entry_id=entry.entry_id),
+            lambda: tracked.clear(),
         )
     )
     update_devices()
