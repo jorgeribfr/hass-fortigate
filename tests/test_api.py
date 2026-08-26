@@ -119,6 +119,19 @@ async def test_async_list_vdom_choices_invalid_results(
     assert await api.async_list_vdom_choices() == {}
 
 
+async def test_async_list_interfaces_includes_vlans_and_aggregates(
+    api: FortiGateAPI, session: MagicMock
+) -> None:
+    session.get.return_value = _mock_response(
+        json_data={"results": {"agg0": {"name": "agg0", "link": True}}}
+    )
+    result = await api.async_list_interfaces()
+    assert "agg0" in result
+    params = session.get.call_args.kwargs["params"]
+    assert params["include_vlan"] == "true"
+    assert params["include_aggregate"] == "true"
+
+
 async def test_async_list_interfaces_dict_and_list(
     api: FortiGateAPI, session: MagicMock
 ) -> None:
@@ -142,14 +155,24 @@ async def test_async_list_interface_choices(api: FortiGateAPI, session: MagicMoc
             json_data={
                 "results": {
                     "up1": {"name": "up1", "link": True, "ip": "10.0.0.1"},
+                    "agg0": {"name": "agg0", "link": True},
                     "down1": {"name": "down1", "link": False},
                 }
             }
         ),
-        _mock_response(json_data={"results": [{"name": "up1", "type": "physical"}]}),
+        _mock_response(
+            json_data={
+                "results": [
+                    {"name": "up1", "type": "physical"},
+                    {"name": "agg0", "type": "aggregate", "alias": "LAG"},
+                ]
+            }
+        ),
     ]
     linked = await api.async_list_interface_choices(linked_only=True)
     assert "up1" in linked
+    assert "agg0" in linked
+    assert "aggregate" in linked["agg0"]
     assert "down1" not in linked
 
     session.get.side_effect = [

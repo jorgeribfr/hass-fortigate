@@ -21,10 +21,12 @@ from .api import (
 )
 from .const import (
     CONF_DEVICE_SCAN_INTERVAL,
+    CONF_DEVICE_TRACKING,
     CONF_INTERFACES,
     CONF_STATS_INTERVAL,
     CONF_VDOM,
     DEFAULT_DEVICE_SCAN_INTERVAL,
+    DEFAULT_DEVICE_TRACKING,
     DEFAULT_HOST,
     DEFAULT_PORT,
     DEFAULT_STATS_INTERVAL,
@@ -167,6 +169,9 @@ class FortiGateConfigFlow(ConfigFlow, domain=DOMAIN):
                 step_id="intervals",
                 data_schema=vol.Schema(
                     {
+                        vol.Required(
+                            CONF_DEVICE_TRACKING, default=DEFAULT_DEVICE_TRACKING
+                        ): bool,
                         vol.Required(CONF_STATS_INTERVAL, default=DEFAULT_STATS_INTERVAL): vol.All(
                             cv.positive_int, vol.Range(min=10, max=3600)
                         ),
@@ -238,6 +243,13 @@ class FortiGateOptionsFlowHandler(OptionsFlow):
                             CONF_INTERFACES, entry.data.get(CONF_INTERFACES, [])
                         ),
                     ): cv.multi_select(choices),
+                    vol.Required(
+                        CONF_DEVICE_TRACKING,
+                        default=entry.options.get(
+                            CONF_DEVICE_TRACKING,
+                            entry.data.get(CONF_DEVICE_TRACKING, DEFAULT_DEVICE_TRACKING),
+                        ),
+                    ): bool,
                     vol.Required(
                         CONF_STATS_INTERVAL,
                         default=entry.options.get(

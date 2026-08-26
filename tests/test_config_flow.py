@@ -16,6 +16,7 @@ from custom_components.fortigate.api import (
 from custom_components.fortigate.config_flow import FortiGateConfigFlow, FortiGateOptionsFlowHandler
 from custom_components.fortigate.const import (
     CONF_DEVICE_SCAN_INTERVAL,
+    CONF_DEVICE_TRACKING,
     CONF_INTERFACES,
     CONF_STATS_INTERVAL,
     CONF_VDOM,
@@ -67,12 +68,50 @@ async def test_config_flow_success(hass, user_input, api_responses) -> None:
 
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {CONF_STATS_INTERVAL: 60, CONF_DEVICE_SCAN_INTERVAL: 30},
+            {
+                CONF_STATS_INTERVAL: 60,
+                CONF_DEVICE_SCAN_INTERVAL: 30,
+                CONF_DEVICE_TRACKING: True,
+            },
         )
         await hass.async_block_till_done()
         assert result["type"] == FlowResultType.CREATE_ENTRY
         assert result["title"] == "192.168.1.230 (HOME)"
+        assert result["data"][CONF_DEVICE_TRACKING] is True
         assert mock_setup.call_count == 1
+
+
+async def test_config_flow_can_disable_device_tracking(hass, user_input, api_responses) -> None:
+    with (
+        patch(
+            "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+            new=AsyncMock(side_effect=lambda path, params=None: api_responses[path]),
+        ),
+        patch(
+            "custom_components.fortigate.async_setup_entry",
+            return_value=True,
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}, data=user_input
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_VDOM: "HOME"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_INTERFACES: ["port1"]}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_STATS_INTERVAL: 60,
+                CONF_DEVICE_SCAN_INTERVAL: 30,
+                CONF_DEVICE_TRACKING: False,
+            },
+        )
+        await hass.async_block_till_done()
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        assert result["data"][CONF_DEVICE_TRACKING] is False
 
 
 async def test_config_flow_initial_form(hass) -> None:
@@ -219,10 +258,12 @@ async def test_options_flow(hass, mock_config_entry, api_responses) -> None:
                 CONF_INTERFACES: ["port1"],
                 CONF_STATS_INTERVAL: 120,
                 CONF_DEVICE_SCAN_INTERVAL: 45,
+                CONF_DEVICE_TRACKING: False,
             },
         )
         assert result["type"] == FlowResultType.CREATE_ENTRY
         assert mock_config_entry.options[CONF_STATS_INTERVAL] == 120
+        assert mock_config_entry.options[CONF_DEVICE_TRACKING] is False
 
 
 def test_get_options_flow(mock_config_entry) -> None:

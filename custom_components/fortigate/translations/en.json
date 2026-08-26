@@ -20,14 +20,16 @@
       },
       "interfaces": {
         "title": "Select interfaces",
-        "description": "Choose interfaces to monitor for bandwidth.",
+        "description": "Choose interfaces to monitor for bandwidth, including VLANs and aggregates.",
         "data": {
           "interfaces": "Interfaces"
         }
       },
       "intervals": {
         "title": "Polling intervals",
+        "description": "Disable device tracking to keep only the FortiGate device.",
         "data": {
+          "device_tracking": "Enable device tracking",
           "stats_interval": "Stats interval (seconds)",
           "device_scan_interval": "Device scan interval (seconds)"
         }
@@ -51,6 +53,7 @@
         "title": "FortiGate options",
         "data": {
           "interfaces": "Interfaces",
+          "device_tracking": "Enable device tracking",
           "stats_interval": "Stats interval (seconds)",
           "device_scan_interval": "Device scan interval (seconds)"
         }

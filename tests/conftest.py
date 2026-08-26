@@ -63,7 +63,16 @@ def api_responses():
                     "type": "physical",
                     "role": "lan",
                     "ip": "192.168.1.1 255.255.255.0",
-                }
+                },
+                {
+                    "name": "agg0",
+                    "alias": "LAG",
+                    "type": "aggregate",
+                },
+                {
+                    "name": "agg0.100",
+                    "type": "vlan",
+                },
             ]
         },
         "monitor/system/ha-peer": HA_PEER_RESPONSE,

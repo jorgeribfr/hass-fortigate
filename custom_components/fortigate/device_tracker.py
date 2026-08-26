@@ -32,7 +32,10 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities,
 ) -> None:
-    manager: FortiGateDeviceManager = hass.data[DOMAIN][entry.entry_id]["device_manager"]
+    stored = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
+    manager: FortiGateDeviceManager | None = stored.get("device_manager")
+    if manager is None:
+        return
     tracked: set[str] = set()
 
     @callback

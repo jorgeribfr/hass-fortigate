@@ -8,19 +8,21 @@ from unittest.mock import AsyncMock, patch
 from datetime import timedelta
 
 import pytest
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.fortigate import (
     PLATFORMS,
     _cleanup_unnamed_devices,
+    _device_tracking_enabled,
     _entry_option,
     async_remove_config_entry_device,
     async_unload_entry,
 )
 from custom_components.fortigate.const import (
     CONF_DEVICE_SCAN_INTERVAL,
+    CONF_DEVICE_TRACKING,
     CONF_STATS_INTERVAL,
     DOMAIN,
 )
@@ -32,10 +34,51 @@ async def test_setup_and_unload_entry(hass, mock_config_entry, mock_api, mock_dn
     await hass.async_block_till_done()
     assert mock_config_entry.entry_id in hass.data[DOMAIN]
     assert hass.states.async_entity_ids("sensor")
+    assert hass.data[DOMAIN][mock_config_entry.entry_id]["device_manager"] is not None
+    trackers = [
+        entity
+        for entity in er.async_get(hass).entities.values()
+        if entity.domain == "device_tracker" and entity.config_entry_id == mock_config_entry.entry_id
+    ]
+    assert trackers
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     assert DOMAIN not in hass.data
+
+
+async def test_setup_without_device_tracking(hass, mock_api, mock_dns) -> None:
+    entry = MockConfigEntry(
+        domain="fortigate",
+        data={**ENTRY_DATA, CONF_DEVICE_TRACKING: False},
+        entry_id="no_track_entry",
+        unique_id="FG100_NO_TRACK",
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    stored = hass.data[DOMAIN][entry.entry_id]
+    assert stored.get("device_manager") is None
+    assert hass.states.async_entity_ids("sensor")
+    trackers = [
+        entity
+        for entity in er.async_get(hass).entities.values()
+        if entity.domain == "device_tracker" and entity.config_entry_id == entry.entry_id
+    ]
+    assert not trackers
+
+    registry = dr.async_get(hass)
+    devices = [
+        device
+        for device in registry.devices.values()
+        if entry.entry_id in device.config_entries
+    ]
+    assert len(devices) == 1
+    assert devices[0].name == "FortiGate HOME"
+
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_unload_without_domain_data(hass, mock_config_entry) -> None:
@@ -85,6 +128,19 @@ async def test_entry_option_prefers_options(hass) -> None:
     entry.add_to_hass(hass)
     assert _entry_option(entry, CONF_STATS_INTERVAL, 30) == 120
     assert _entry_option(entry, CONF_DEVICE_SCAN_INTERVAL, 30) == 30
+    assert _device_tracking_enabled(entry) is True
+
+
+async def test_device_tracking_option_overrides_data(hass) -> None:
+    entry = MockConfigEntry(
+        domain="fortigate",
+        data={CONF_DEVICE_TRACKING: True},
+        options={CONF_DEVICE_TRACKING: False},
+        entry_id="track_opt_entry",
+        unique_id="track_opt",
+    )
+    entry.add_to_hass(hass)
+    assert _device_tracking_enabled(entry) is False
 
 
 async def test_update_listener_reloads(hass, mock_config_entry, mock_api, mock_dns) -> None:

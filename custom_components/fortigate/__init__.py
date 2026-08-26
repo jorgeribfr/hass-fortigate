@@ -15,9 +15,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import FortiGateAPI
 from .const import (
     CONF_DEVICE_SCAN_INTERVAL,
-    CONF_INTERFACES,
-    CONF_STATS_INTERVAL,
+    CONF_DEVICE_TRACKING,
     CONF_VDOM,
+    DEFAULT_DEVICE_TRACKING,
     DOMAIN,
 )
 from .coordinator import FortiGateDataUpdateCoordinator
@@ -38,6 +38,11 @@ def _entry_option(entry: ConfigEntry, key: str, default):  # noqa: ANN001
     if key in entry.options:
         return entry.options[key]
     return entry.data.get(key, default)
+
+
+def _device_tracking_enabled(entry: ConfigEntry) -> bool:
+    """Return whether client device tracking is enabled for this entry."""
+    return bool(_entry_option(entry, CONF_DEVICE_TRACKING, DEFAULT_DEVICE_TRACKING))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -74,27 +79,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     _cleanup_unnamed_devices(hass, entry)
 
-    device_manager = FortiGateDeviceManager(hass, entry.entry_id, api)
-    await device_manager.async_update_devices()
-
-    async def _update_devices(_now=None) -> None:
-        await device_manager.async_update_devices()
-
-    device_unsub = async_track_time_interval(
-        hass,
-        _update_devices,
-        timedelta(seconds=_entry_option(entry, CONF_DEVICE_SCAN_INTERVAL, 30)),
-    )
-
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {
         "api": api,
         "coordinator": coordinator,
-        "device_manager": device_manager,
-        "device_unsub": device_unsub,
     }
 
-    entry.async_on_unload(device_unsub)
+    if _device_tracking_enabled(entry):
+        device_manager = FortiGateDeviceManager(hass, entry.entry_id, api)
+        await device_manager.async_update_devices()
+
+        async def _update_devices(_now=None) -> None:
+            await device_manager.async_update_devices()
+
+        device_unsub = async_track_time_interval(
+            hass,
+            _update_devices,
+            timedelta(seconds=_entry_option(entry, CONF_DEVICE_SCAN_INTERVAL, 30)),
+        )
+        hass.data[DOMAIN][entry.entry_id]["device_manager"] = device_manager
+        hass.data[DOMAIN][entry.entry_id]["device_unsub"] = device_unsub
+        entry.async_on_unload(device_unsub)
+
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

@@ -139,7 +139,7 @@ class FortiGateAPI:
         """Return interface map keyed by interface name."""
         data = await self.async_get(
             "monitor/system/interface",
-            params={"include_vlan": "true"},
+            params={"include_vlan": "true", "include_aggregate": "true"},
         )
         results = data.get("results", {})
         if isinstance(results, dict):

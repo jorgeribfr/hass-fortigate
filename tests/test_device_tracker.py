@@ -13,6 +13,18 @@ from custom_components.fortigate.device_tracker import FortiGateDeviceTracker, a
 from custom_components.fortigate.device_manager import FortiGateDeviceManager
 
 
+async def test_device_tracker_setup_skips_when_tracking_disabled(
+    hass, mock_config_entry
+) -> None:
+    added = []
+
+    def _add(entities, update_before_add=False):  # noqa: ANN001
+        added.extend(entities)
+
+    await async_setup_entry(hass, mock_config_entry, _add)
+    assert added == []
+
+
 async def test_device_tracker_setup_and_update(hass, mock_config_entry) -> None:
     api = AsyncMock()
     manager = FortiGateDeviceManager(hass, mock_config_entry.entry_id, api)

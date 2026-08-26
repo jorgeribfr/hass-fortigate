@@ -64,6 +64,12 @@ INTERFACE_RESPONSE = {
             "name": "down0",
             "link": False,
         },
+        "agg0": {
+            "name": "agg0",
+            "link": True,
+            "rx_bytes": 4000,
+            "tx_bytes": 1600,
+        },
     }
 }
 
