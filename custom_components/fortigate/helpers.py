@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .const import UNROUTABLE_IPV4
+
 _HEALTHY_SDWAN_STATES = frozenset({"up", "pass", "alive", "ok", "true", "good"})
 _UNHEALTHY_SDWAN_STATES = frozenset(
     {"down", "fail", "dead", "false", "error", "offline", "inactive"}
@@ -209,10 +211,10 @@ def format_interface_label(
         details.append(f"role {role}")
 
     ip = monitor.get("ip")
-    if not ip or ip == "0.0.0.0":
+    if not ip or ip == UNROUTABLE_IPV4:
         cmdb_ip = str(cmdb.get("ip") or "").split()
         ip = cmdb_ip[0] if cmdb_ip else None
-    if ip and ip != "0.0.0.0":
+    if ip and ip != UNROUTABLE_IPV4:
         details.append(str(ip))
 
     details.append("link up" if monitor.get("link") else "link down")

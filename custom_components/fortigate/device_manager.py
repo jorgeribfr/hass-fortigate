@@ -20,6 +20,7 @@ from .const import (
     SIGNAL_DEVICE_NEW,
     SIGNAL_DEVICE_UPDATE,
     SIGNAL_DEVICES_CLEARED,
+    UNROUTABLE_IPV4,
 )
 from .dns import async_lookup_ptr
 from .helpers import get_device_mac
@@ -98,7 +99,7 @@ class FortiGateDeviceManager:
             if str(device.get(DEVICE_RDNS_HOSTNAME) or "").strip():
                 continue
             ip = str(device.get("ipv4_address") or "").strip()
-            if not ip or ip == "0.0.0.0":
+            if not ip or ip == UNROUTABLE_IPV4:
                 continue
             if ip in self._rdns_cache:
                 cached = self._rdns_cache[ip]
