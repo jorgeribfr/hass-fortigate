@@ -22,7 +22,7 @@ from .const import (
 )
 from .coordinator import FortiGateDataUpdateCoordinator
 from .device_manager import FortiGateDeviceManager
-from .helpers import format_firmware
+from .helpers import devices_for_config_entry, format_firmware
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,8 +86,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "coordinator": coordinator,
     }
 
+    device_manager: FortiGateDeviceManager | None = None
     if _device_tracking_enabled(entry):
         device_manager = FortiGateDeviceManager(hass, entry.entry_id, api)
+        hass.data[DOMAIN][entry.entry_id]["device_manager"] = device_manager
+
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    if device_manager is not None:
         await device_manager.async_update_devices()
 
         async def _update_devices(_now=None) -> None:
@@ -98,13 +106,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _update_devices,
             timedelta(seconds=_entry_option(entry, CONF_DEVICE_SCAN_INTERVAL, 30)),
         )
-        hass.data[DOMAIN][entry.entry_id]["device_manager"] = device_manager
         hass.data[DOMAIN][entry.entry_id]["device_unsub"] = device_unsub
         entry.async_on_unload(device_unsub)
 
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
-
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
@@ -129,9 +133,7 @@ def _cleanup_unnamed_devices(hass: HomeAssistant, entry: ConfigEntry) -> int:
     """Remove nameless devices left by failed tracker registrations."""
     registry = dr.async_get(hass)
     removed = 0
-    for device in list(registry.devices.values()):
-        if entry.entry_id not in device.config_entries:
-            continue
+    for device in devices_for_config_entry(registry, entry.entry_id):
         if device.identifiers or device.connections:
             continue
         if device.name or device.name_by_user:

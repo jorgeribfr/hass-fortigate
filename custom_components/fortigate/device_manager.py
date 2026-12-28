@@ -24,7 +24,12 @@ from .const import (
     UNROUTABLE_IPV4,
 )
 from .dns import async_lookup_ptr
-from .helpers import get_device_mac, get_resolved_vendor
+from .helpers import (
+    device_is_shared_across_config_entries,
+    devices_for_config_entry,
+    get_device_mac,
+    get_resolved_vendor,
+)
 from .mac_vendor import async_load_mac_vendors, lookup_mac_vendor
 
 _LOGGER = logging.getLogger(__name__)
@@ -172,16 +177,16 @@ def async_clear_tracked_devices(hass: HomeAssistant, entry: ConfigEntry) -> int:
         entity_reg.async_remove(entity.entity_id)
         removed += 1
 
+    entry_devices = devices_for_config_entry(device_reg, entry.entry_id)
     hub_ids = {
         device.id
-        for device in device_reg.devices.values()
-        if entry.entry_id in device.config_entries
-        and any(ident[0] == DOMAIN for ident in device.identifiers)
+        for device in entry_devices
+        if any(ident[0] == DOMAIN for ident in device.identifiers)
     }
-    for device in list(device_reg.devices.values()):
-        if entry.entry_id not in device.config_entries or device.id in hub_ids:
+    for device in entry_devices:
+        if device.id in hub_ids:
             continue
-        if len(device.config_entries) > 1:
+        if device_is_shared_across_config_entries(device):
             device_reg.async_update_device(
                 device.id, remove_config_entry_id=entry.entry_id
             )

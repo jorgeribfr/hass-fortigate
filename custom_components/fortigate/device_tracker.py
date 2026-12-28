@@ -58,7 +58,7 @@ async def async_setup_entry(
     tracked: set[str] = set()
 
     @callback
-    def update_devices() -> None:
+    def add_new_entities(*, defer: bool) -> None:
         new_entities = []
         for mac, device in manager.devices.items():
             normalized_mac = mac.upper()
@@ -66,14 +66,30 @@ async def async_setup_entry(
                 continue
             new_entities.append(FortiGateDeviceTracker(entry, manager, mac, device))
             tracked.add(normalized_mac)
-        if new_entities:
-            async_add_entities(new_entities, True)
+        if not new_entities:
+            return
+
+        if defer:
+            # Discovery from the device poll runs inside another task; deferring avoids
+            # HA 2026 eager entity registration failing with "not the running loop".
+            @callback
+            def _register_entities() -> None:
+                async_add_entities(new_entities, True)
+
+            hass.loop.call_soon(_register_entities)
+            return
+
+        async_add_entities(new_entities, True)
+
+    @callback
+    def update_devices() -> None:
+        add_new_entities(defer=True)
 
     entry.async_on_unload(
         async_dispatcher_connect(
             hass,
             SIGNAL_DEVICE_NEW.format(entry_id=entry.entry_id),
-            lambda: update_devices(),
+            update_devices,
         )
     )
     entry.async_on_unload(
@@ -83,7 +99,7 @@ async def async_setup_entry(
             lambda: tracked.clear(),
         )
     )
-    update_devices()
+    add_new_entities(defer=False)
 
 
 class FortiGateDeviceTracker(ScannerEntity):

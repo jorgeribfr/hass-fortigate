@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+from homeassistant.helpers import device_registry as dr
+
 from custom_components.fortigate.const import DEVICE_MAC_VENDOR
+
 from custom_components.fortigate.helpers import (
     build_device_tracker_attributes,
+    device_is_shared_across_config_entries,
+    devices_for_config_entry,
     format_firmware,
     format_interface_label,
     get_device_display_name,
@@ -46,6 +53,30 @@ def test_get_resource_current() -> None:
     assert get_resource_current({"cpu": []}, "cpu") is None
     assert get_resource_current({"cpu": ["bad"]}, "cpu") is None
     assert get_resource_current({"cpu": [{}]}, "cpu") is None
+
+
+def test_devices_for_config_entry(hass, mock_config_entry) -> None:
+    registry = dr.async_get(hass)
+    device = registry.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={("fortigate", "helper-device")},
+        name="helper",
+    )
+    found = devices_for_config_entry(registry, mock_config_entry.entry_id)
+    assert any(item.id == device.id for item in found)
+
+
+def test_device_is_shared_across_config_entries() -> None:
+    assert device_is_shared_across_config_entries(
+        SimpleNamespace(config_entry_id="entry-a")
+    ) is False
+    assert device_is_shared_across_config_entries(
+        SimpleNamespace(config_entries={"a", "b"})
+    ) is True
+    assert device_is_shared_across_config_entries(
+        SimpleNamespace(config_entries={"a"})
+    ) is False
+    assert device_is_shared_across_config_entries(SimpleNamespace()) is False
 
 
 def test_format_firmware() -> None:

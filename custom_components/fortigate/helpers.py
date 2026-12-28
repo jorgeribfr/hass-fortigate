@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.helpers import device_registry as dr
+
 from .const import DEVICE_MAC_VENDOR, UNROUTABLE_IPV4
 
 _DEVICE_TRACKER_PASSTHROUGH_KEYS = (
@@ -147,6 +149,22 @@ def get_resource_current(resources: dict[str, Any], key: str) -> float | None:
     if current is None:
         return None
     return float(current)
+
+
+def devices_for_config_entry(
+    device_reg: dr.DeviceRegistry, config_entry_id: str
+) -> list[dr.DeviceEntry]:
+    """Return device entries owned by a config entry (HA 2025–2027 compatible)."""
+    return list(dr.async_entries_for_config_entry(device_reg, config_entry_id))
+
+
+def device_is_shared_across_config_entries(device: dr.DeviceEntry) -> bool:
+    """Return True when older HA still links a device to multiple config entries."""
+    config_entry_id = getattr(device, "config_entry_id", None)
+    if isinstance(config_entry_id, str) and config_entry_id:
+        return False
+    config_entries = getattr(device, "config_entries", None)
+    return bool(config_entries and len(config_entries) > 1)
 
 
 def format_firmware(status: dict[str, Any]) -> str | None:
