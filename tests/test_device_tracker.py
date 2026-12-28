@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
@@ -55,15 +56,18 @@ async def test_device_tracker_setup_and_update(hass, mock_config_entry) -> None:
     await async_setup_entry(hass, mock_config_entry, _add)
     assert len(added) == 1
     tracker = added[0]
-    assert tracker.name == "laptop-1"
+    assert tracker._attr_name is None
+    assert tracker.has_entity_name is True
+    assert tracker._attr_device_info["name"] == "laptop-1"
     assert tracker.hostname == "laptop-1"
     assert tracker.mac_address == dr.format_mac("00:11:22:33:44:55")
     assert tracker.unique_id == tracker.mac_address
     assert tracker.ip_address == "192.168.1.50"
     assert tracker.is_connected is True
-    # ScannerEntity.device_info is None on purpose: MAC matching against
-    # UniFi/Aerohive/etc. is handled by the device tracker base class.
-    assert tracker.device_info is None
+    assert tracker._attr_device_info["connections"] == {
+        (dr.CONNECTION_NETWORK_MAC, dr.format_mac("00:11:22:33:44:55"))
+    }
+    assert tracker._attr_device_info["via_device"] == ("fortigate", mock_config_entry.unique_id)
 
     manager.devices["00:11:22:33:44:55"]["is_online"] = False
     manager.devices["00:11:22:33:44:55"]["hardware_family"] = "android"
@@ -134,6 +138,52 @@ async def test_device_tracker_skips_already_tracked(hass, mock_config_entry) -> 
     assert len(added) == 2
 
 
+def test_device_tracker_device_info_without_config_unique_id(hass) -> None:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    entry = MockConfigEntry(
+        domain="fortigate",
+        data={},
+        entry_id="no_uid_entry",
+        unique_id=None,
+    )
+    entry.add_to_hass(hass)
+    manager = AsyncMock()
+    tracker = FortiGateDeviceTracker(
+        entry,
+        manager,
+        "00:11:22:33:44:55",
+        {"hostname": "guest", "is_online": True},
+    )
+    assert "via_device" not in tracker._attr_device_info
+
+
+def test_device_tracker_sync_device_registry_name(hass, mock_config_entry) -> None:
+    manager = AsyncMock()
+    tracker = FortiGateDeviceTracker(
+        mock_config_entry,
+        manager,
+        "00:11:22:33:44:55",
+        {"hostname": "old-name", "is_online": True},
+    )
+    tracker.hass = hass
+    device_reg = dr.async_get(hass)
+    device_entry = device_reg.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        connections={(dr.CONNECTION_NETWORK_MAC, dr.format_mac("00:11:22:33:44:55"))},
+        name="old-name",
+    )
+    object.__setattr__(
+        tracker,
+        "registry_entry",
+        type("Entry", (), {"device_id": device_entry.id})(),
+    )
+
+    tracker._sync_device_registry_name("old-name")
+    tracker._sync_device_registry_name("new-name")
+    assert device_reg.async_get(device_entry.id).name == "new-name"
+
+
 def test_device_tracker_mac_identity(mock_config_entry) -> None:
     manager = AsyncMock()
     tracker = FortiGateDeviceTracker(
@@ -149,8 +199,72 @@ def test_device_tracker_mac_identity(mock_config_entry) -> None:
     assert tracker.mac_address == "aa:bb:cc:dd:ee:ff"
     assert tracker.unique_id == "aa:bb:cc:dd:ee:ff"
     assert tracker.hostname == "iphone.local"
-    assert tracker.name == "iphone.local"
-    assert tracker.device_info is None
+    assert tracker._attr_device_info["name"] == "iphone.local"
+    assert (dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:dd:ee:ff") in tracker._attr_device_info[
+        "connections"
+    ]
+
+
+async def test_device_tracker_async_added_to_hass_calls_super(hass, mock_config_entry) -> None:
+    manager = AsyncMock()
+    tracker = FortiGateDeviceTracker(
+        mock_config_entry,
+        manager,
+        "00:11:22:33:44:55",
+        {"is_online": True, "ipv4_address": "192.168.1.50"},
+    )
+    tracker.hass = hass
+
+    with patch.object(
+        ScannerEntity,
+        "async_added_to_hass",
+        new=AsyncMock(),
+    ) as mock_super:
+        await tracker.async_added_to_hass()
+        mock_super.assert_awaited_once()
+
+
+def test_device_tracker_coerces_ip_address(mock_config_entry) -> None:
+    manager = AsyncMock()
+    tracker = FortiGateDeviceTracker(
+        mock_config_entry,
+        manager,
+        "00:11:22:33:44:55",
+        {"ipv4_address": 3232235786, "is_online": True},
+    )
+    assert tracker.ip_address == "3232235786"
+
+
+def test_device_tracker_updates_ip_after_cached_read(mock_config_entry) -> None:
+    manager = AsyncMock()
+    tracker = FortiGateDeviceTracker(
+        mock_config_entry,
+        manager,
+        "00:11:22:33:44:55",
+        {"ipv4_address": "192.168.1.50", "is_online": True},
+    )
+    assert tracker.ip_address == "192.168.1.50"
+    tracker._apply_device({"ipv4_address": "192.168.1.60", "is_online": True})
+    assert tracker.ip_address == "192.168.1.60"
+
+
+async def test_device_tracker_marks_offline_when_removed_from_inventory(
+    hass, mock_config_entry
+) -> None:
+    manager = AsyncMock()
+    manager.get_device = lambda _mac: None
+    tracker = FortiGateDeviceTracker(
+        mock_config_entry,
+        manager,
+        "00:11:22:33:44:55",
+        {"is_online": True},
+    )
+    tracker.hass = hass
+    await tracker.async_added_to_hass()
+    assert tracker.is_connected is True
+    async_dispatcher_send(hass, SIGNAL_DEVICE_UPDATE.format(entry_id=mock_config_entry.entry_id))
+    await hass.async_block_till_done()
+    assert tracker.is_connected is False
 
 
 def test_device_tracker_unknown_icon(mock_config_entry) -> None:

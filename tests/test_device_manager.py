@@ -37,6 +37,23 @@ async def test_device_manager_update_success(hass, mock_dns) -> None:
     assert SIGNAL_DEVICE_NEW.format(entry_id=ENTRY_ID) in events
 
 
+async def test_device_manager_marks_missing_clients_offline(hass) -> None:
+    api = AsyncMock()
+    api.async_get = AsyncMock(return_value={"results": []})
+    manager = FortiGateDeviceManager(hass, ENTRY_ID, api)
+    manager.devices = {
+        "00:11:22:33:44:55": {
+            "mac": "00:11:22:33:44:55",
+            "is_online": True,
+            "ipv4_address": "192.168.1.50",
+        }
+    }
+
+    await manager.async_update_devices()
+
+    assert manager.devices["00:11:22:33:44:55"]["is_online"] is False
+
+
 async def test_device_manager_api_error(hass) -> None:
     api = AsyncMock()
     api.async_get = AsyncMock(side_effect=FortiGateAPIError("Unauthorized"))

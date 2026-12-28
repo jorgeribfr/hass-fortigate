@@ -65,6 +65,7 @@ class FortiGateDeviceManager:
             return
 
         new_device = False
+        seen_macs: set[str] = set()
         for device in results:
             if not isinstance(device, dict):
                 continue
@@ -72,6 +73,7 @@ class FortiGateDeviceManager:
             if not mac:
                 _LOGGER.debug("Skipping device without MAC: %s", device)
                 continue
+            seen_macs.add(mac)
             if mac not in self.devices:
                 new_device = True
             previous = self.devices.get(mac, {})
@@ -82,6 +84,14 @@ class FortiGateDeviceManager:
                 if previous_rdns and previous_ip == current_ip:
                     device[DEVICE_RDNS_HOSTNAME] = previous_rdns
             self.devices[mac] = device
+
+        for mac, cached in self.devices.items():
+            if mac in seen_macs:
+                continue
+            if cached.get("is_online"):
+                updated = dict(cached)
+                updated["is_online"] = False
+                self.devices[mac] = updated
 
         await self._async_enrich_rdns()
 
