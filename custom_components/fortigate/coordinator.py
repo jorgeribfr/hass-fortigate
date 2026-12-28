@@ -9,9 +9,10 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import FortiGateAPI, FortiGateAPIError
+from .api import FortiGateAPI, FortiGateAPIError, FortiGateAuthError
 from .const import (
     API_MONITOR_HA_PEER,
     API_MONITOR_RESOURCE_USAGE,
@@ -87,6 +88,8 @@ class FortiGateDataUpdateCoordinator(DataUpdateCoordinator[FortiGateCoordinatorD
             data.interface_rates = self._compute_rates(data.interfaces)
             data.ha_peers = await self._fetch_optional_list(API_MONITOR_HA_PEER)
             data.sdwan_health = await self._fetch_optional_sdwan()
+        except FortiGateAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
         except FortiGateAPIError as err:
             raise UpdateFailed(str(err)) from err
 

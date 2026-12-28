@@ -47,6 +47,10 @@ async def test_config_flow_success(hass, user_input, api_responses) -> None:
             "custom_components.fortigate.async_setup_entry",
             return_value=True,
         ) as mock_setup,
+        patch(
+            "custom_components.fortigate.config_flow.async_import_client_credential",
+            new=AsyncMock(),
+        ),
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": "user"}, data=user_input
@@ -90,6 +94,10 @@ async def test_config_flow_can_disable_device_tracking(hass, user_input, api_res
         patch(
             "custom_components.fortigate.async_setup_entry",
             return_value=True,
+        ),
+        patch(
+            "custom_components.fortigate.config_flow.async_import_client_credential",
+            new=AsyncMock(),
         ),
     ):
         result = await hass.config_entries.flow.async_init(
@@ -272,3 +280,276 @@ def test_get_options_flow(mock_config_entry) -> None:
         handler.async_get_options_flow(mock_config_entry),
         FortiGateOptionsFlowHandler,
     )
+
+
+# ------------------------------------------------------------------
+# Re-auth flow tests
+# ------------------------------------------------------------------
+
+
+async def test_reauth_flow_success(hass, mock_config_entry, api_responses) -> None:
+    """Re-auth flow updates the token and reloads the entry."""
+    with (
+        patch(
+            "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+            new=AsyncMock(side_effect=lambda path, params=None: api_responses[path]),
+        ),
+        patch(
+            "custom_components.fortigate.config_flow.async_import_client_credential",
+            new=AsyncMock(),
+        ) as mock_import,
+        patch(
+            "custom_components.fortigate.async_setup_entry",
+            return_value=True,
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reauth",
+                "entry_id": mock_config_entry.entry_id,
+                "unique_id": mock_config_entry.unique_id,
+            },
+            data=mock_config_entry.data,
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "reauth_confirm"
+
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_TOKEN: "new-valid-token"},
+        )
+        await hass.async_block_till_done()
+
+        assert result["type"] == FlowResultType.ABORT
+        assert result["reason"] == "reauth_successful"
+        assert mock_config_entry.data[CONF_TOKEN] == "new-valid-token"
+        assert mock_import.call_count == 1
+
+
+async def test_reauth_flow_invalid_token(hass, mock_config_entry) -> None:
+    """Re-auth flow shows error on invalid token."""
+    with patch(
+        "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+        new=AsyncMock(side_effect=FortiGateAuthError("Unauthorized")),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reauth",
+                "entry_id": mock_config_entry.entry_id,
+                "unique_id": mock_config_entry.unique_id,
+            },
+            data=mock_config_entry.data,
+        )
+        assert result["step_id"] == "reauth_confirm"
+
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_TOKEN: "bad-token"},
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"]["base"] == "invalid_auth"
+
+
+async def test_reauth_flow_connection_error(hass, mock_config_entry) -> None:
+    """Re-auth flow shows error on connection failure."""
+    with patch(
+        "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+        new=AsyncMock(side_effect=FortiGateConnectionError("offline")),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reauth",
+                "entry_id": mock_config_entry.entry_id,
+                "unique_id": mock_config_entry.unique_id,
+            },
+            data=mock_config_entry.data,
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_TOKEN: "some-token"},
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"]["base"] == "cannot_connect"
+
+
+async def test_reauth_flow_unexpected_error(hass, mock_config_entry) -> None:
+    """Re-auth flow shows error on unexpected exception."""
+    with patch(
+        "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+        new=AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reauth",
+                "entry_id": mock_config_entry.entry_id,
+                "unique_id": mock_config_entry.unique_id,
+            },
+            data=mock_config_entry.data,
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_TOKEN: "some-token"},
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"]["base"] == "cannot_connect"
+
+
+async def test_reauth_flow_shows_form_first(hass, mock_config_entry) -> None:
+    """Re-auth flow shows the token form immediately."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": "reauth",
+            "entry_id": mock_config_entry.entry_id,
+            "unique_id": mock_config_entry.unique_id,
+        },
+        data=mock_config_entry.data,
+    )
+    assert result["type"] == FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+
+
+# ------------------------------------------------------------------
+# Reconfigure flow tests
+# ------------------------------------------------------------------
+
+
+async def test_reconfigure_flow_success(hass, mock_config_entry, api_responses) -> None:
+    """Reconfigure flow updates connection settings and reloads."""
+    with (
+        patch(
+            "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+            new=AsyncMock(side_effect=lambda path, params=None: api_responses[path]),
+        ),
+        patch(
+            "custom_components.fortigate.config_flow.async_import_client_credential",
+            new=AsyncMock(),
+        ) as mock_import,
+        patch(
+            "custom_components.fortigate.async_setup_entry",
+            return_value=True,
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reconfigure",
+                "entry_id": mock_config_entry.entry_id,
+            },
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "reconfigure"
+
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_HOST: "10.0.0.1",
+                CONF_PORT: 8443,
+                CONF_TOKEN: "new-token",
+                CONF_VERIFY_SSL: True,
+            },
+        )
+        await hass.async_block_till_done()
+
+        assert result["type"] == FlowResultType.ABORT
+        assert result["reason"] == "reconfigure_successful"
+        assert mock_config_entry.data[CONF_HOST] == "10.0.0.1"
+        assert mock_config_entry.data[CONF_PORT] == 8443
+        assert mock_config_entry.data[CONF_TOKEN] == "new-token"
+        assert mock_config_entry.data[CONF_VERIFY_SSL] is True
+        assert mock_import.call_count == 1
+
+
+async def test_reconfigure_flow_auth_error(hass, mock_config_entry) -> None:
+    """Reconfigure flow shows error on auth failure."""
+    with patch(
+        "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+        new=AsyncMock(side_effect=FortiGateAuthError("Unauthorized")),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reconfigure",
+                "entry_id": mock_config_entry.entry_id,
+            },
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_HOST: "10.0.0.1",
+                CONF_PORT: 443,
+                CONF_TOKEN: "bad-token",
+                CONF_VERIFY_SSL: False,
+            },
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"]["base"] == "invalid_auth"
+
+
+async def test_reconfigure_flow_connection_error(hass, mock_config_entry) -> None:
+    """Reconfigure flow shows error on connection failure."""
+    with patch(
+        "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+        new=AsyncMock(side_effect=FortiGateConnectionError("offline")),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reconfigure",
+                "entry_id": mock_config_entry.entry_id,
+            },
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_HOST: "10.0.0.1",
+                CONF_PORT: 443,
+                CONF_TOKEN: "some-token",
+                CONF_VERIFY_SSL: False,
+            },
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"]["base"] == "cannot_connect"
+
+
+async def test_reconfigure_flow_unexpected_error(hass, mock_config_entry) -> None:
+    """Reconfigure flow shows error on unexpected exception."""
+    with patch(
+        "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+        new=AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": "reconfigure",
+                "entry_id": mock_config_entry.entry_id,
+            },
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_HOST: "10.0.0.1",
+                CONF_PORT: 443,
+                CONF_TOKEN: "some-token",
+                CONF_VERIFY_SSL: False,
+            },
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"]["base"] == "cannot_connect"
+
+
+async def test_reconfigure_flow_shows_current_values(hass, mock_config_entry) -> None:
+    """Reconfigure form pre-fills current host, port, and SSL settings."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": "reconfigure",
+            "entry_id": mock_config_entry.entry_id,
+        },
+    )
+    assert result["type"] == FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"

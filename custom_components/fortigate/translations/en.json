@@ -1,4 +1,11 @@
 {
+  "application_credentials": {
+    "description": "Enter your FortiGate REST API credentials. Create an API admin profile on your FortiGate at **System \u203a Administrators \u203a REST API Admin** and generate a token. [More info]({more_info_url})",
+    "data": {
+      "client_id": "Profile name",
+      "client_secret": "API token"
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -33,6 +40,23 @@
           "stats_interval": "Stats interval (seconds)",
           "device_scan_interval": "Device scan interval (seconds)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate FortiGate",
+        "description": "The API token is no longer valid. Enter a new token to restore the connection.",
+        "data": {
+          "token": "API token"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure FortiGate",
+        "description": "Update the connection settings for your FortiGate firewall.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "token": "API token",
+          "verify_ssl": "Verify SSL certificate"
+        }
       }
     },
     "error": {
@@ -44,7 +68,9 @@
       "no_interfaces": "Select at least one interface."
     },
     "abort": {
-      "already_configured": "This VDOM is already configured."
+      "already_configured": "This VDOM is already configured.",
+      "reauth_successful": "Re-authentication successful.",
+      "reconfigure_successful": "Reconfiguration successful."
     }
   },
   "options": {

@@ -3,9 +3,10 @@
   "name": "FortiGate",
   "codeowners": ["@jorgerib"],
   "config_flow": true,
+  "dependencies": ["application_credentials"],
   "documentation": "https://github.com/jorgeribfr/hass-fortigate",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "requirements": ["aiohttp>=3.9.0"],
-  "version": "0.1.14"
+  "version": "0.1.15"
 }

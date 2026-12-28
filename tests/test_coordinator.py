@@ -6,10 +6,11 @@ from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.fortigate.api import FortiGateAPIError
+from custom_components.fortigate.api import FortiGateAPIError, FortiGateAuthError
 from custom_components.fortigate.coordinator import (
     FortiGateCoordinatorData,
     FortiGateDataUpdateCoordinator,
@@ -59,6 +60,13 @@ async def test_coordinator_update_success(coordinator, mock_config_entry) -> Non
 async def test_coordinator_update_failure(coordinator) -> None:
     coordinator.api.async_get = AsyncMock(side_effect=FortiGateAPIError("fail"))
     with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+
+async def test_coordinator_auth_failure_triggers_reauth(coordinator) -> None:
+    """FortiGateAuthError raises ConfigEntryAuthFailed to trigger re-auth."""
+    coordinator.api.async_get = AsyncMock(side_effect=FortiGateAuthError("Unauthorized"))
+    with pytest.raises(ConfigEntryAuthFailed):
         await coordinator._async_update_data()
 
 
