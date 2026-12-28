@@ -7,7 +7,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from custom_components.fortigate.api import FortiGateAPIError
-from custom_components.fortigate.const import DEVICE_RDNS_HOSTNAME, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE
+from custom_components.fortigate.const import (
+    DEVICE_MAC_VENDOR,
+    DEVICE_RDNS_HOSTNAME,
+    SIGNAL_DEVICE_NEW,
+    SIGNAL_DEVICE_UPDATE,
+)
 from custom_components.fortigate.device_manager import FortiGateDeviceManager
 from tests.common import DEVICE_RESPONSE, ENTRY_ID
 
@@ -25,9 +30,19 @@ async def test_device_manager_update_success(hass, mock_dns) -> None:
 
         return _handler
 
-    with patch(
-        "custom_components.fortigate.device_manager.async_dispatcher_send",
-        side_effect=lambda _hass, signal: events.append(signal),
+    with (
+        patch(
+            "custom_components.fortigate.device_manager.async_dispatcher_send",
+            side_effect=lambda _hass, signal: events.append(signal),
+        ),
+        patch(
+            "custom_components.fortigate.device_manager.async_load_mac_vendors",
+            new=AsyncMock(),
+        ),
+        patch(
+            "custom_components.fortigate.device_manager.lookup_mac_vendor",
+            return_value=None,
+        ),
     ):
         await manager.async_update_devices()
 
@@ -100,6 +115,58 @@ async def test_device_manager_rdns_cache_hit(hass) -> None:
         await manager._async_enrich_rdns()
         lookup.assert_not_called()
     assert manager.devices["11:22:33:44:55:66"][DEVICE_RDNS_HOSTNAME] == "cached.example"
+
+
+async def test_device_manager_enriches_mac_vendor(hass, mock_dns) -> None:
+    api = AsyncMock()
+    api.async_get = AsyncMock(
+        return_value={
+            "results": [
+                {"mac": "DE:AD:BE:EF:00:01", "ipv4_address": "192.168.1.70"},
+            ]
+        }
+    )
+    manager = FortiGateDeviceManager(hass, ENTRY_ID, api)
+    with (
+        patch(
+            "custom_components.fortigate.device_manager.async_load_mac_vendors",
+            new=AsyncMock(),
+        ),
+        patch(
+            "custom_components.fortigate.device_manager.lookup_mac_vendor",
+            return_value="Acme Networks",
+        ),
+    ):
+        await manager.async_update_devices()
+    assert manager.devices["DE:AD:BE:EF:00:01"][DEVICE_MAC_VENDOR] == "Acme Networks"
+
+
+async def test_device_manager_skips_mac_vendor_when_hardware_known(hass, mock_dns) -> None:
+    api = AsyncMock()
+    api.async_get = AsyncMock(
+        return_value={
+            "results": [
+                {
+                    "mac": "DE:AD:BE:EF:00:02",
+                    "hardware_vendor": "Fortinet",
+                    "ipv4_address": "192.168.1.71",
+                },
+            ]
+        }
+    )
+    manager = FortiGateDeviceManager(hass, ENTRY_ID, api)
+    with (
+        patch(
+            "custom_components.fortigate.device_manager.async_load_mac_vendors",
+            new=AsyncMock(),
+        ),
+        patch(
+            "custom_components.fortigate.device_manager.lookup_mac_vendor",
+        ) as lookup,
+    ):
+        await manager.async_update_devices()
+    lookup.assert_not_called()
+    assert DEVICE_MAC_VENDOR not in manager.devices["DE:AD:BE:EF:00:02"]
 
 
 async def test_device_manager_skips_zero_ip(hass) -> None:

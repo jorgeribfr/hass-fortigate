@@ -14,10 +14,24 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_DEVICE_NEW, SIGNAL_DEVICE_UPDATE, SIGNAL_DEVICES_CLEARED
 from .device_manager import FortiGateDeviceManager
-from .helpers import get_device_display_name
+from .helpers import (
+    build_device_tracker_attributes,
+    get_device_display_name,
+    get_device_model,
+    get_resolved_vendor,
+)
 
 # ScannerEntity caches these via @cached_property; clear after mutating _attr_* fields.
 _SCANNER_CACHED_PROPERTIES = frozenset({"ip_address", "mac_address", "hostname"})
+
+def _device_info_value(device_info: DeviceInfo | None, field: str) -> Any:
+    """Read DeviceInfo fields via attributes (HA 2027.12+); dict only for tests."""
+    if device_info is None:
+        return None
+    if isinstance(device_info, dict):
+        return device_info.get(field)
+    return getattr(device_info, field)
+
 
 DEVICE_ICONS = {
     "iphone": "mdi:cellphone",
@@ -91,6 +105,7 @@ class FortiGateDeviceTracker(ScannerEntity):
         self._mac = mac.upper()
         self._device = device
         self._device_registry_name: str | None = None
+        self._device_registry_manufacturer: str | None = None
         formatted_mac = dr.format_mac(mac)
         self._attr_mac_address = formatted_mac
         self._is_online = False
@@ -100,37 +115,44 @@ class FortiGateDeviceTracker(ScannerEntity):
         for key in _SCANNER_CACHED_PROPERTIES:
             self.__dict__.pop(key, None)
 
-    def _build_device_info(self, display_name: str) -> DeviceInfo:
+    def _build_device_info(self, display_name: str, device: dict[str, Any]) -> DeviceInfo:
         """Device registry entry for the tracked client (HA 2026.11+)."""
+        info_kwargs: dict[str, Any] = {
+            "connections": {(dr.CONNECTION_NETWORK_MAC, self._attr_mac_address)},
+            "name": display_name,
+        }
+        if manufacturer := get_resolved_vendor(device):
+            info_kwargs["manufacturer"] = manufacturer
+        if model := get_device_model(device):
+            info_kwargs["model"] = model
         if self._entry.unique_id:
-            return DeviceInfo(
-                connections={(dr.CONNECTION_NETWORK_MAC, self._attr_mac_address)},
-                name=display_name,
-                via_device=(DOMAIN, self._entry.unique_id),
-            )
-        return DeviceInfo(
-            connections={(dr.CONNECTION_NETWORK_MAC, self._attr_mac_address)},
-            name=display_name,
-        )
+            info_kwargs["via_device"] = (DOMAIN, self._entry.unique_id)
+        return DeviceInfo(**info_kwargs)
 
     @callback
-    def _sync_device_registry_name(self, display_name: str) -> None:
-        """Rename the client device when FortiGate/rDNS data changes."""
-        if display_name == self._device_registry_name:
+    def _sync_device_registry(self, display_name: str, device: dict[str, Any]) -> None:
+        """Update client device registry metadata when FortiGate data changes."""
+        manufacturer = get_resolved_vendor(device)
+        if (
+            display_name == self._device_registry_name
+            and manufacturer == self._device_registry_manufacturer
+        ):
             return
         self._device_registry_name = display_name
+        self._device_registry_manufacturer = manufacturer
         if not getattr(self, "registry_entry", None) or not self.registry_entry.device_id:
             return
         dr.async_get(self.hass).async_update_device(
             self.registry_entry.device_id,
             name=display_name,
+            manufacturer=manufacturer,
         )
 
     def _apply_device(self, device: dict[str, Any]) -> None:
         self._device = device
         display_name = get_device_display_name(device, self._mac)
-        self._attr_device_info = self._build_device_info(display_name)
-        self._sync_device_registry_name(display_name)
+        self._attr_device_info = self._build_device_info(display_name, device)
+        self._sync_device_registry(display_name, device)
         hostname = str(
             device.get("hostname") or device.get("rdns_hostname") or ""
         ).strip()
@@ -140,26 +162,16 @@ class FortiGateDeviceTracker(ScannerEntity):
             self._attr_ip_address = str(ip).strip()
         else:
             self._attr_ip_address = None
+        resolved_vendor = get_resolved_vendor(device) or ""
         family = str(
             device.get("hardware_family")
-            or device.get("hardware_vendor")
+            or resolved_vendor
             or device.get("device_type")
             or ""
         ).lower()
         self._attr_icon = DEVICE_ICONS.get(family, "mdi:lan-connect")
         self._is_online = bool(device.get("is_online"))
-        self._attr_extra_state_attributes = {
-            "vdom": device.get("vdom"),
-            "hardware_vendor": device.get("hardware_vendor"),
-            "hardware_type": device.get("hardware_type"),
-            "hardware_family": device.get("hardware_family"),
-            "os_name": device.get("os_name"),
-            "os_version": device.get("os_version"),
-            "last_seen": device.get("last_seen"),
-            "online_interfaces": device.get("online_interfaces"),
-            "fortigate_hostname": device.get("hostname"),
-            "rdns_hostname": device.get("rdns_hostname"),
-        }
+        self._attr_extra_state_attributes = build_device_tracker_attributes(device, self._mac)
         self._clear_scanner_cached_properties()
 
     @property
@@ -169,8 +181,9 @@ class FortiGateDeviceTracker(ScannerEntity):
     async def async_added_to_hass(self) -> None:
         """Attach to HA and listen for FortiGate polls."""
         await super().async_added_to_hass()
-        if self._attr_device_info and self._attr_device_info.get("name"):
-            self._sync_device_registry_name(str(self._attr_device_info["name"]))
+        device_name = _device_info_value(self._attr_device_info, "name")
+        if device_name:
+            self._sync_device_registry(str(device_name), self._device)
 
         @callback
         def handle_update() -> None:

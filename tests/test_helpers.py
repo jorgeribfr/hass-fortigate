@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+from custom_components.fortigate.const import DEVICE_MAC_VENDOR
 from custom_components.fortigate.helpers import (
+    build_device_tracker_attributes,
     format_firmware,
     format_interface_label,
     get_device_display_name,
     get_device_mac,
+    get_device_model,
+    get_resolved_vendor,
     get_resource_current,
     normalize_sdwan_health_results,
     parse_sdwan_health_is_on,
     slugify,
+    summarize_other_macs,
 )
 
 
@@ -70,6 +75,52 @@ def test_get_device_display_name() -> None:
     assert get_device_display_name({"hardware_type": "unknown", "device_type": "IoT"}, mac) == "IoT 33:44:55"
     assert get_device_display_name({"ipv4_address": "10.0.0.8"}, mac) == "Device 10.0.0.8"
     assert get_device_display_name({}, mac) == mac
+    assert (
+        get_device_display_name({DEVICE_MAC_VENDOR: "Intel", "ipv4_address": "10.0.0.9"}, mac)
+        == "Intel (10.0.0.9)"
+    )
+
+
+def test_get_resolved_vendor() -> None:
+    assert get_resolved_vendor({"hardware_vendor": "Dell"}) == "Dell"
+    assert get_resolved_vendor({DEVICE_MAC_VENDOR: "Intel"}) == "Intel"
+    assert get_resolved_vendor({"hardware_vendor": "unknown"}) is None
+    assert get_resolved_vendor({}) is None
+
+
+def test_get_device_model() -> None:
+    assert get_device_model({"hardware_type": "Laptop"}) == "Laptop"
+    assert get_device_model({"device_type": "Phone"}) == "Phone"
+    assert get_device_model({"hardware_family": "iPhone"}) == "iPhone"
+    assert get_device_model({}) is None
+
+
+def test_summarize_other_macs() -> None:
+    assert summarize_other_macs({"other_macs": [{"mac": "aa:bb:cc:dd:ee:01"}]}) == [
+        "AA:BB:CC:DD:EE:01"
+    ]
+    assert summarize_other_macs({"other_macs": ["bb:cc:dd:ee:ff:00"]}) == ["BB:CC:DD:EE:FF:00"]
+    assert summarize_other_macs({}) is None
+
+
+def test_build_device_tracker_attributes() -> None:
+    mac = "00:11:22:33:44:55"
+    attrs = build_device_tracker_attributes(
+        {
+            "vdom": "HOME",
+            DEVICE_MAC_VENDOR: "Acme",
+            "hardware_type": "Switch",
+            "interface": "port1",
+            "is_wireless": True,
+            "other_macs": [{"mac": "00:00:00:00:00:02"}],
+        },
+        mac,
+    )
+    assert attrs["vendor"] == "Acme"
+    assert attrs["mac"] == mac
+    assert attrs["interface"] == "port1"
+    assert attrs["is_wireless"] is True
+    assert attrs["other_macs"] == ["00:00:00:00:00:02"]
 
 
 def test_slugify() -> None:

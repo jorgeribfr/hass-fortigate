@@ -14,6 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .api import FortiGateAPI, FortiGateAPIError
 from .const import (
     API_MONITOR_DEVICES,
+    DEVICE_MAC_VENDOR,
     DEVICE_RDNS_HOSTNAME,
     DOMAIN,
     RDNS_LOOKUP_CONCURRENCY,
@@ -23,7 +24,8 @@ from .const import (
     UNROUTABLE_IPV4,
 )
 from .dns import async_lookup_ptr
-from .helpers import get_device_mac
+from .helpers import get_device_mac, get_resolved_vendor
+from .mac_vendor import async_load_mac_vendors, lookup_mac_vendor
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +96,7 @@ class FortiGateDeviceManager:
                 self.devices[mac] = updated
 
         await self._async_enrich_rdns()
+        await self._async_enrich_mac_vendors()
 
         async_dispatcher_send(self.hass, self.signal_device_update)
         if new_device:
@@ -130,6 +133,17 @@ class FortiGateDeviceManager:
                 _LOGGER.debug("Reverse DNS %s -> %s", ip, hostname)
 
         await asyncio.gather(*(resolve(mac, ip) for mac, ip in lookups))
+
+    async def _async_enrich_mac_vendors(self) -> None:
+        """Add IEEE OUI vendor when FortiGate does not provide hardware_vendor."""
+        await async_load_mac_vendors(self.hass)
+        for mac, device in self.devices.items():
+            if get_resolved_vendor(device):
+                continue
+            vendor = lookup_mac_vendor(mac)
+            if vendor:
+                device[DEVICE_MAC_VENDOR] = vendor
+                _LOGGER.debug("MAC vendor %s -> %s", mac, vendor)
 
     @callback
     def get_device(self, mac: str) -> dict[str, Any] | None:

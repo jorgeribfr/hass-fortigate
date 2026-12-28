@@ -4,7 +4,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from .const import UNROUTABLE_IPV4
+from .const import DEVICE_MAC_VENDOR, UNROUTABLE_IPV4
+
+_DEVICE_TRACKER_PASSTHROUGH_KEYS = (
+    "ipv6_address",
+    "interface",
+    "vlan_id",
+    "ssid",
+    "dhcp_lease_expiry",
+    "dhcp_lease_expire",
+    "first_seen",
+    "confidence",
+    "is_wireless",
+    "is_guest",
+    "device_type",
+    "master_mac",
+)
 
 _HEALTHY_SDWAN_STATES = frozenset({"up", "pass", "alive", "ok", "true", "good"})
 _UNHEALTHY_SDWAN_STATES = frozenset(
@@ -145,6 +160,71 @@ def format_firmware(status: dict[str, Any]) -> str | None:
     return None
 
 
+def get_resolved_vendor(device: dict[str, Any]) -> str | None:
+    """Return FortiGate hardware vendor or MAC OUI vendor when present."""
+    for key in ("hardware_vendor", DEVICE_MAC_VENDOR):
+        value = str(device.get(key) or "").strip()
+        if value and value.lower() != "unknown":
+            return value
+    return None
+
+
+def get_device_model(device: dict[str, Any]) -> str | None:
+    """Return a short model/type label for the device registry."""
+    for key in ("hardware_type", "device_type", "hardware_family"):
+        value = str(device.get(key) or "").strip()
+        if value and value.lower() != "unknown":
+            return value
+    return None
+
+
+def summarize_other_macs(device: dict[str, Any]) -> list[str] | None:
+    """List additional MAC addresses reported by FortiOS."""
+    other_macs = device.get("other_macs")
+    if not isinstance(other_macs, list):
+        return None
+    macs: list[str] = []
+    for entry in other_macs:
+        if isinstance(entry, dict) and entry.get("mac"):
+            macs.append(str(entry["mac"]).upper())
+        elif isinstance(entry, str) and entry.strip():
+            macs.append(entry.strip().upper())
+    return macs or None
+
+
+def build_device_tracker_attributes(device: dict[str, Any], mac: str) -> dict[str, Any]:
+    """Expose FortiGate client fields and resolved vendor data on device trackers."""
+    mac = mac.upper()
+    attributes: dict[str, Any] = {
+        "mac": mac,
+        "vdom": device.get("vdom"),
+        "hardware_vendor": device.get("hardware_vendor"),
+        DEVICE_MAC_VENDOR: device.get(DEVICE_MAC_VENDOR),
+        "vendor": get_resolved_vendor(device),
+        "hardware_type": device.get("hardware_type"),
+        "hardware_family": device.get("hardware_family"),
+        "device_type": device.get("device_type"),
+        "os_name": device.get("os_name"),
+        "os_version": device.get("os_version"),
+        "last_seen": device.get("last_seen"),
+        "online_interfaces": device.get("online_interfaces"),
+        "fortigate_hostname": device.get("hostname"),
+        "rdns_hostname": device.get("rdns_hostname"),
+    }
+
+    for key in _DEVICE_TRACKER_PASSTHROUGH_KEYS:
+        value = device.get(key)
+        if value in (None, "", []):
+            continue
+        attributes[key] = value
+
+    other_macs = summarize_other_macs(device)
+    if other_macs:
+        attributes["other_macs"] = other_macs
+
+    return {key: value for key, value in attributes.items() if value is not None}
+
+
 def get_device_display_name(device: dict[str, Any], mac: str) -> str:
     """Build a friendly device name for HA entities and the device registry."""
     mac = mac.upper()
@@ -155,7 +235,7 @@ def get_device_display_name(device: dict[str, Any], mac: str) -> str:
         return hostname
 
     ip = str(device.get("ipv4_address") or "").strip()
-    vendor = str(device.get("hardware_vendor") or "").strip()
+    vendor = get_resolved_vendor(device) or ""
     os_name = str(device.get("os_name") or "").strip()
     hw_type = str(device.get("hardware_type") or "").strip()
     device_type = str(device.get("device_type") or "").strip()

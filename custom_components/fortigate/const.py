@@ -12,6 +12,7 @@ CONF_DEVICE_SCAN_INTERVAL = "device_scan_interval"
 CONF_DEVICE_TRACKING = "device_tracking"
 
 DEVICE_RDNS_HOSTNAME = "rdns_hostname"
+DEVICE_MAC_VENDOR = "mac_vendor"
 RDNS_LOOKUP_CONCURRENCY = 10
 
 DEFAULT_HOST = ""
