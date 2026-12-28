@@ -110,6 +110,20 @@ async def test_clear_tracked_devices_keeps_shared_devices(
         config_entry=mock_config_entry,
         suggested_object_id="laptop_1",
     )
+    entity_reg.async_get_or_create(
+        "sensor",
+        "unifi",
+        "other-sensor",
+        config_entry=other_entry,
+        suggested_object_id="other_sensor",
+    )
+    activity = entity_reg.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{UNIQUE_ID}_aa:bb:cc:dd:ee:ff_activity",
+        config_entry=mock_config_entry,
+        suggested_object_id="laptop_1_activity",
+    )
     other = device_reg.async_get_or_create(
         config_entry_id=other_entry.entry_id,
         connections={(dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:dd:ee:ff")},
@@ -122,6 +136,7 @@ async def test_clear_tracked_devices_keeps_shared_devices(
     removed = async_clear_tracked_devices(hass, mock_config_entry)
     assert removed >= 1
     assert entity_reg.async_get(tracker.entity_id) is None
+    assert entity_reg.async_get(activity.entity_id) is None
     assert device_reg.async_get(hub.id) is not None
     assert device_reg.async_get(other.id) is not None
 

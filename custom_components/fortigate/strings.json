@@ -83,6 +83,16 @@
     }
   },
   "entity": {
+    "sensor": {
+      "cpu_usage": { "name": "CPU usage" },
+      "memory_usage": { "name": "Memory usage" },
+      "disk_usage": { "name": "Disk usage" },
+      "sessions_ipv4": { "name": "IPv4 sessions" },
+      "sessions_ipv6": { "name": "IPv6 sessions" },
+      "session_setup_rate": { "name": "Session setup rate" },
+      "firmware_version": { "name": "Firmware version" },
+      "device_activity": { "name": "Activity" }
+    },
     "button": {
       "clear_tracked_devices": { "name": "Clear tracked devices" }
     }

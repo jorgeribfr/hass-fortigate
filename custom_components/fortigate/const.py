@@ -32,6 +32,7 @@ API_MONITOR_INTERFACES = "monitor/system/interface"
 API_MONITOR_DEVICES = "monitor/user/device/query"
 API_MONITOR_HA_PEER = "monitor/system/ha-peer"
 API_MONITOR_SDWAN_HEALTH = "monitor/virtual-wan/health-check"
+API_MONITOR_FORTIVIEW_REALTIME = "monitor/fortiview/realtime-statistics"
 API_CMDB_VDOM_LIST = "cmdb/system/vdom"
 
 SIGNAL_DEVICE_NEW = "fortigate-device-new-{entry_id}"

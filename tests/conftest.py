@@ -77,6 +77,7 @@ def api_responses():
         },
         "monitor/system/ha-peer": HA_PEER_RESPONSE,
         "monitor/virtual-wan/health-check": SDWAN_LIST_RESPONSE,
+        "monitor/fortiview/realtime-statistics": {"results": {"details": []}},
     }
 
 

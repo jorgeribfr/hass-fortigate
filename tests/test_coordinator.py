@@ -37,6 +37,7 @@ async def test_coordinator_update_success(coordinator, mock_config_entry) -> Non
             {"results": {"cpu": [{"current": 1.0}]}},
             {"results": []},
             {"results": []},
+            {"results": {"details": []}},
         ]
     )
     coordinator.api.async_list_interfaces = AsyncMock(return_value=INTERFACE_RESPONSE["results"])
@@ -135,6 +136,29 @@ def test_compute_rates_zero_interval(hass) -> None:
     coord.update_interval = timedelta(seconds=0)
     rates = coord._compute_rates({"port1": {"rx_bytes": 100, "tx_bytes": 50}})
     assert rates == {}
+
+
+async def test_fetch_device_activity(coordinator) -> None:
+    coordinator.api.async_get = AsyncMock(
+        return_value={
+            "results": {
+                "details": [
+                    {
+                        "srcmac": "00:11:22:33:44:55",
+                        "srcaddr": "192.168.1.50",
+                        "sessions": 3,
+                        "tx_bandwidth": 100,
+                        "rx_bandwidth": 40,
+                    }
+                ]
+            }
+        }
+    )
+    activity = await coordinator._fetch_device_activity()
+    assert activity["00:11:22:33:44:55"]["bandwidth"] == 140
+
+    coordinator.api.async_get = AsyncMock(side_effect=FortiGateAPIError("nope"))
+    assert await coordinator._fetch_device_activity() == {}
 
 
 def test_set_selected_interfaces(coordinator) -> None:

@@ -172,10 +172,13 @@ def async_clear_tracked_devices(hass: HomeAssistant, entry: ConfigEntry) -> int:
 
     removed = 0
     for entity in list(entity_reg.entities.values()):
-        if entity.config_entry_id != entry.entry_id or entity.domain != "device_tracker":
+        if entity.config_entry_id != entry.entry_id:
             continue
-        entity_reg.async_remove(entity.entity_id)
-        removed += 1
+        if entity.domain == "device_tracker" or (
+            entity.domain == "sensor" and str(entity.unique_id or "").endswith("_activity")
+        ):
+            entity_reg.async_remove(entity.entity_id)
+            removed += 1
 
     entry_devices = devices_for_config_entry(device_reg, entry.entry_id)
     hub_ids = {

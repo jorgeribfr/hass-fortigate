@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import FortiGateAPI, FortiGateAPIError, FortiGateAuthError
 from .const import (
+    API_MONITOR_FORTIVIEW_REALTIME,
     API_MONITOR_HA_PEER,
     API_MONITOR_RESOURCE_USAGE,
     API_MONITOR_SDWAN_HEALTH,
@@ -22,7 +23,7 @@ from .const import (
     CONF_STATS_INTERVAL,
     DOMAIN,
 )
-from .helpers import normalize_sdwan_health_results
+from .helpers import aggregate_device_activity, normalize_sdwan_health_results
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ class FortiGateCoordinatorData:
     interface_rates: dict[str, dict[str, float]] = field(default_factory=dict)
     ha_peers: list[dict[str, Any]] = field(default_factory=list)
     sdwan_health: list[dict[str, Any]] = field(default_factory=list)
+    device_activity: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 class FortiGateDataUpdateCoordinator(DataUpdateCoordinator[FortiGateCoordinatorData]):
@@ -88,6 +90,7 @@ class FortiGateDataUpdateCoordinator(DataUpdateCoordinator[FortiGateCoordinatorD
             data.interface_rates = self._compute_rates(data.interfaces)
             data.ha_peers = await self._fetch_optional_list(API_MONITOR_HA_PEER)
             data.sdwan_health = await self._fetch_optional_sdwan()
+            data.device_activity = await self._fetch_device_activity()
         except FortiGateAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except FortiGateAPIError as err:
@@ -104,6 +107,16 @@ class FortiGateDataUpdateCoordinator(DataUpdateCoordinator[FortiGateCoordinatorD
         if isinstance(results, list):
             return [item for item in results if isinstance(item, dict)]
         return []
+
+    async def _fetch_device_activity(self) -> dict[str, dict[str, Any]]:
+        """Return per-MAC FortiView activity, or {} when the endpoint is unavailable."""
+        try:
+            resp = await self.api.async_get(
+                API_MONITOR_FORTIVIEW_REALTIME, {"report_by": "source"}
+            )
+        except FortiGateAPIError:
+            return {}
+        return aggregate_device_activity(resp.get("results"))
 
     async def _fetch_optional_sdwan(self) -> list[dict[str, Any]]:
         try:

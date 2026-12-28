@@ -15,6 +15,7 @@ and tracks connected clients — all through the FortiOS REST API.
 | **System sensors** | CPU, memory, disk usage, IPv4/IPv6 session counts, session setup rate, firmware version |
 | **Interface bandwidth** | Per-interface download/upload rate (bytes/s) for selected interfaces, VLANs, and aggregates |
 | **Device tracking** | Client inventory via `monitor/user/device/query` with reverse DNS enrichment |
+| **Device activity** | Per-client bandwidth, sessions, and top apps from FortiView realtime statistics |
 | **HA cluster** | Binary connectivity sensor per HA peer |
 | **SD-WAN** | Binary health-check sensor per SLA (supports FortiOS 7 and 8 payload shapes) |
 | **Multi-VDOM** | One config entry per VDOM — same firewall can expose multiple VDOMs side-by-side |
@@ -75,6 +76,7 @@ and tracks connected clients — all through the FortiOS REST API.
 | `monitor/system/resource/usage` | CPU, memory, disk, session counters |
 | `monitor/system/interface` | Interface stats (rx/tx bytes, link state) |
 | `monitor/user/device/query` | Connected client inventory |
+| `monitor/fortiview/realtime-statistics` | Per-client sessions, bytes, and bandwidth |
 | `monitor/system/ha-peer` | HA cluster peer status |
 | `monitor/virtual-wan/health-check` | SD-WAN SLA health checks |
 | `cmdb/system/vdom` | VDOM enumeration |
@@ -171,6 +173,13 @@ API tokens are stored in the HA Application Credentials store (**Settings → De
 | `interface_{name}_download` | Receive rate | B/s |
 | `interface_{name}_upload` | Transmit rate | B/s |
 
+### Device Activity Sensors (per client MAC)
+
+Each tracked or FortiView-visible client gets an **Activity** sensor on the same device as its tracker:
+- State: current FortiView bandwidth (`tx_bandwidth` + `rx_bandwidth`, B/s)
+- Attributes: sessions, bytes sent/received, upload/download rates, IP, interface, top applications
+- `0` when the client is known but currently absent from FortiView
+
 ### Binary Sensors
 
 | Type | Entity ID pattern | Device class |
@@ -213,7 +222,7 @@ hass-fortigate/
 │   ├── helpers.py                  # Utility functions (SD-WAN, slugify, labels)
 │   ├── brand/                      # Integration icon/logo (HA 2026.3+ brands API)
 │   ├── manifest.json               # Integration metadata
-│   ├── sensor.py                   # System + interface rate sensors
+│   ├── sensor.py                   # System, interface, and per-client activity sensors
 │   ├── strings.json                # UI strings (source of truth)
 │   └── translations/en.json        # English translations
 ├── tests/

@@ -90,7 +90,8 @@
       "sessions_ipv4": { "name": "IPv4 sessions" },
       "sessions_ipv6": { "name": "IPv6 sessions" },
       "session_setup_rate": { "name": "Session setup rate" },
-      "firmware_version": { "name": "Firmware version" }
+      "firmware_version": { "name": "Firmware version" },
+      "device_activity": { "name": "Activity" }
     },
     "button": {
       "clear_tracked_devices": { "name": "Clear tracked devices" }

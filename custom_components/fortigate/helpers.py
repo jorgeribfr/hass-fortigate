@@ -151,6 +151,75 @@ def get_resource_current(resources: dict[str, Any], key: str) -> float | None:
     return float(current)
 
 
+def fortiview_activity_rows(results: Any) -> list[dict[str, Any]]:
+    """Normalize FortiView realtime-statistics results to a list of rows."""
+    if isinstance(results, dict):
+        details = results.get("details", [])
+        if isinstance(details, list):
+            return [row for row in details if isinstance(row, dict)]
+        return []
+    if isinstance(results, list):
+        return [row for row in results if isinstance(row, dict)]
+    return []
+
+
+def _int_metric(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def aggregate_device_activity(results: Any) -> dict[str, dict[str, Any]]:
+    """Aggregate FortiView rows into per-MAC activity metrics."""
+    by_mac: dict[str, dict[str, Any]] = {}
+    for row in fortiview_activity_rows(results):
+        mac = str(row.get("srcmac") or "").strip().upper()
+        if not mac:
+            continue
+        current = by_mac.setdefault(
+            mac,
+            {
+                "srcmac": mac,
+                "srcaddr": None,
+                "resolved": None,
+                "srcintf": None,
+                "sessions": 0,
+                "sentbyte": 0,
+                "rcvdbyte": 0,
+                "tx_bandwidth": 0,
+                "rx_bandwidth": 0,
+                "apps": {},
+            },
+        )
+        if "sessions" in row:
+            current["sessions"] += _int_metric(row.get("sessions"))
+        else:
+            current["sessions"] += 1
+        current["sentbyte"] += _int_metric(row.get("sentbyte"))
+        current["rcvdbyte"] += _int_metric(row.get("rcvdbyte"))
+        current["tx_bandwidth"] += _int_metric(row.get("tx_bandwidth"))
+        current["rx_bandwidth"] += _int_metric(row.get("rx_bandwidth"))
+        srcaddr = row.get("srcaddr") or row.get("saddr")
+        if srcaddr:
+            current["srcaddr"] = str(srcaddr)
+        if row.get("resolved"):
+            current["resolved"] = str(row["resolved"])
+        if row.get("srcintf"):
+            current["srcintf"] = str(row["srcintf"])
+        apps = current["apps"]
+        for app in row.get("apps") or []:
+            if not isinstance(app, dict) or not app.get("name"):
+                continue
+            name = str(app["name"])
+            apps[name] = int(apps.get(name, 0)) + _int_metric(app.get("count") or 1)
+    for metrics in by_mac.values():
+        ranked = sorted(metrics["apps"].items(), key=lambda item: item[1], reverse=True)
+        metrics["apps"] = [{"name": name, "count": count} for name, count in ranked[:5]]
+        metrics["bandwidth"] = metrics["tx_bandwidth"] + metrics["rx_bandwidth"]
+    return by_mac
+
+
 def devices_for_config_entry(
     device_reg: dr.DeviceRegistry, config_entry_id: str
 ) -> list[dr.DeviceEntry]:

@@ -9,10 +9,12 @@ from homeassistant.helpers import device_registry as dr
 from custom_components.fortigate.const import DEVICE_MAC_VENDOR
 
 from custom_components.fortigate.helpers import (
+    aggregate_device_activity,
     build_device_tracker_attributes,
     device_is_shared_across_config_entries,
     devices_for_config_entry,
     format_firmware,
+    fortiview_activity_rows,
     format_interface_label,
     get_device_display_name,
     get_device_mac,
@@ -77,6 +79,46 @@ def test_device_is_shared_across_config_entries() -> None:
         SimpleNamespace(config_entries={"a"})
     ) is False
     assert device_is_shared_across_config_entries(SimpleNamespace()) is False
+
+
+def test_fortiview_activity_rows() -> None:
+    assert fortiview_activity_rows({"details": [{"srcmac": "aa"}, "bad"]}) == [{"srcmac": "aa"}]
+    assert fortiview_activity_rows({"details": "bad"}) == []
+    assert fortiview_activity_rows([{"srcmac": "bb"}, "bad"]) == [{"srcmac": "bb"}]
+    assert fortiview_activity_rows(None) == []
+
+
+def test_aggregate_device_activity() -> None:
+    activity = aggregate_device_activity(
+        {
+            "details": [
+                {
+                    "srcmac": "00:11:22:33:44:55",
+                    "srcaddr": "192.168.1.50",
+                    "resolved": "laptop",
+                    "srcintf": "port1",
+                    "sessions": 2,
+                    "sentbyte": 10,
+                    "rcvdbyte": 20,
+                    "tx_bandwidth": 5,
+                    "rx_bandwidth": 7,
+                    "apps": [{"name": "HTTPS", "count": 2}, {"name": "DNS"}, "bad"],
+                },
+                {
+                    "srcmac": "00:11:22:33:44:55",
+                    "saddr": "192.168.1.50",
+                    "tx_bandwidth": "bad",
+                    "apps": [{"name": "HTTPS", "count": 1}],
+                },
+                {"srcaddr": "1.1.1.1"},
+            ]
+        }
+    )
+    metrics = activity["00:11:22:33:44:55"]
+    assert metrics["sessions"] == 3
+    assert metrics["bandwidth"] == 12
+    assert metrics["resolved"] == "laptop"
+    assert metrics["apps"][0] == {"name": "HTTPS", "count": 3}
 
 
 def test_format_firmware() -> None:

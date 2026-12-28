@@ -17,13 +17,28 @@ from homeassistant.const import (
     UnitOfDataRate,
     EntityCategory,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import BRAND_ICON_URL, CONF_INTERFACES, CONF_VDOM, DOMAIN
+from .const import (
+    BRAND_ICON_URL,
+    CONF_INTERFACES,
+    CONF_VDOM,
+    DOMAIN,
+    SIGNAL_DEVICE_NEW,
+    SIGNAL_DEVICES_CLEARED,
+)
 from .coordinator import FortiGateDataUpdateCoordinator
-from .helpers import format_firmware, get_resource_current, slugify
+from .device_manager import FortiGateDeviceManager
+from .helpers import (
+    format_firmware,
+    get_device_display_name,
+    get_resource_current,
+    slugify,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -106,6 +121,58 @@ async def async_setup_entry(
 
     async_add_entities(entities)
 
+    stored = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
+    manager: FortiGateDeviceManager | None = stored.get("device_manager")
+    tracked: set[str] = set()
+
+    def _activity_macs() -> set[str]:
+        macs = {mac.upper() for mac in coordinator.data.device_activity}
+        if manager is not None:
+            macs.update(mac.upper() for mac in manager.devices)
+        return macs
+
+    @callback
+    def add_activity_sensors(*, defer: bool) -> None:
+        new_entities: list[SensorEntity] = []
+        for mac in sorted(_activity_macs()):
+            if mac in tracked:
+                continue
+            tracked.add(mac)
+            new_entities.append(
+                FortiGateDeviceActivitySensor(coordinator, entry, manager, mac)
+            )
+        if not new_entities:
+            return
+        if defer:
+            @callback
+            def _register_entities() -> None:
+                async_add_entities(new_entities, True)
+
+            hass.loop.call_soon(_register_entities)
+            return
+        async_add_entities(new_entities, True)
+
+    @callback
+    def handle_activity_update() -> None:
+        add_activity_sensors(defer=True)
+
+    entry.async_on_unload(coordinator.async_add_listener(handle_activity_update))
+    entry.async_on_unload(
+        async_dispatcher_connect(
+            hass,
+            SIGNAL_DEVICE_NEW.format(entry_id=entry.entry_id),
+            handle_activity_update,
+        )
+    )
+    entry.async_on_unload(
+        async_dispatcher_connect(
+            hass,
+            SIGNAL_DEVICES_CLEARED.format(entry_id=entry.entry_id),
+            lambda: tracked.clear(),
+        )
+    )
+    add_activity_sensors(defer=False)
+
 
 class FortiGateSensorBase(CoordinatorEntity[FortiGateDataUpdateCoordinator], SensorEntity):
     """Base FortiGate sensor."""
@@ -183,3 +250,73 @@ class FortiGateInterfaceRateSensor(FortiGateSensorBase):
         if not rates:
             return None
         return rates.get(self._direction)
+
+
+class FortiGateDeviceActivitySensor(
+    CoordinatorEntity[FortiGateDataUpdateCoordinator], SensorEntity
+):
+    """Per-client activity from FortiView realtime statistics."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Activity"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfDataRate.BYTES_PER_SECOND
+    _attr_device_class = SensorDeviceClass.DATA_RATE
+    _attr_entity_picture = BRAND_ICON_URL
+
+    def __init__(
+        self,
+        coordinator: FortiGateDataUpdateCoordinator,
+        entry: ConfigEntry,
+        manager: FortiGateDeviceManager | None,
+        mac: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._entry = entry
+        self._manager = manager
+        self._mac = mac.upper()
+        formatted_mac = dr.format_mac(self._mac)
+        self._attr_unique_id = f"{entry.unique_id}_{formatted_mac}_activity"
+        self._attr_device_info = self._build_device_info()
+
+    def _client_device(self) -> dict[str, Any]:
+        if self._manager is None:
+            return {}
+        return self._manager.get_device(self._mac) or {}
+
+    def _build_device_info(self) -> DeviceInfo:
+        display_name = get_device_display_name(self._client_device(), self._mac)
+        activity = self.coordinator.data.device_activity.get(self._mac) or {}
+        if activity.get("resolved") and display_name == self._mac:
+            display_name = str(activity["resolved"])
+        info_kwargs: dict[str, Any] = {
+            "connections": {(dr.CONNECTION_NETWORK_MAC, dr.format_mac(self._mac))},
+            "name": display_name,
+        }
+        if self._entry.unique_id:
+            info_kwargs["via_device"] = (DOMAIN, self._entry.unique_id)
+        return DeviceInfo(**info_kwargs)
+
+    def _activity(self) -> dict[str, Any]:
+        return self.coordinator.data.device_activity.get(self._mac) or {}
+
+    @property
+    def native_value(self) -> int:
+        return int(self._activity().get("bandwidth") or 0)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        activity = self._activity()
+        attributes = {
+            "mac": self._mac,
+            "sessions": activity.get("sessions", 0),
+            "sentbyte": activity.get("sentbyte", 0),
+            "rcvdbyte": activity.get("rcvdbyte", 0),
+            "tx_bandwidth": activity.get("tx_bandwidth", 0),
+            "rx_bandwidth": activity.get("rx_bandwidth", 0),
+            "srcaddr": activity.get("srcaddr"),
+            "resolved": activity.get("resolved"),
+            "srcintf": activity.get("srcintf"),
+            "apps": activity.get("apps") or [],
+        }
+        return {key: value for key, value in attributes.items() if value not in (None, "")}
