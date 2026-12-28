@@ -35,6 +35,44 @@ def user_input():
     }
 
 
+async def test_config_flow_import_credential_failure_still_succeeds(
+    hass, user_input, api_responses
+) -> None:
+    with (
+        patch(
+            "custom_components.fortigate.config_flow.FortiGateAPI.async_get",
+            new=AsyncMock(side_effect=lambda path, params=None: api_responses[path]),
+        ),
+        patch(
+            "custom_components.fortigate.async_setup_entry",
+            return_value=True,
+        ),
+        patch(
+            "custom_components.fortigate.config_flow.async_import_client_credential",
+            new=AsyncMock(side_effect=RuntimeError("credential store unavailable")),
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}, data=user_input
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_VDOM: "HOME"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_INTERFACES: ["port1"]}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_STATS_INTERVAL: 60,
+                CONF_DEVICE_SCAN_INTERVAL: 30,
+                CONF_DEVICE_TRACKING: True,
+            },
+        )
+        await hass.async_block_till_done()
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+
+
 async def test_config_flow_success(hass, user_input, api_responses) -> None:
     # Prevent full integration setup on CREATE_ENTRY — setup is covered in
     # test_init.py, and loading platforms here leaves aiohttp shutdown threads.
