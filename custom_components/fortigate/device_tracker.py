@@ -19,6 +19,7 @@ from .helpers import (
     get_device_display_name,
     get_device_model,
     get_resolved_vendor,
+    via_hub_device_info,
 )
 
 # ScannerEntity caches these via @cached_property; clear after mutating _attr_* fields.
@@ -141,8 +142,11 @@ class FortiGateDeviceTracker(ScannerEntity):
             info_kwargs["manufacturer"] = manufacturer
         if model := get_device_model(device):
             info_kwargs["model"] = model
-        if self._entry.unique_id:
-            info_kwargs["via_device"] = (DOMAIN, self._entry.unique_id)
+        info_kwargs.update(
+            via_hub_device_info(
+                self._manager.hass, self._entry.entry_id, self._entry.unique_id
+            )
+        )
         return DeviceInfo(**info_kwargs)
 
     @callback

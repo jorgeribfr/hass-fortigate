@@ -38,6 +38,7 @@ from .helpers import (
     get_device_display_name,
     get_resource_current,
     slugify,
+    via_hub_device_info,
 )
 
 
@@ -293,8 +294,11 @@ class FortiGateDeviceActivitySensor(
             "connections": {(dr.CONNECTION_NETWORK_MAC, dr.format_mac(self._mac))},
             "name": display_name,
         }
-        if self._entry.unique_id:
-            info_kwargs["via_device"] = (DOMAIN, self._entry.unique_id)
+        info_kwargs.update(
+            via_hub_device_info(
+                self.coordinator.hass, self._entry.entry_id, self._entry.unique_id
+            )
+        )
         return DeviceInfo(**info_kwargs)
 
     def _activity(self) -> dict[str, Any]:

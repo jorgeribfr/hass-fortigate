@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import DEVICE_MAC_VENDOR, UNROUTABLE_IPV4
+from .const import DEVICE_MAC_VENDOR, DOMAIN, UNROUTABLE_IPV4
 
 _DEVICE_TRACKER_PASSTHROUGH_KEYS = (
     "ipv6_address",
@@ -218,6 +220,38 @@ def aggregate_device_activity(results: Any) -> dict[str, dict[str, Any]]:
         metrics["apps"] = [{"name": name, "count": count} for name, count in ranked[:5]]
         metrics["bandwidth"] = metrics["tx_bandwidth"] + metrics["rx_bandwidth"]
     return by_mac
+
+
+def device_info_supports_via_device_id() -> bool:
+    """Return True when DeviceInfo accepts via_device_id (HA 2026.12+)."""
+    return "via_device_id" in getattr(DeviceInfo, "__annotations__", {})
+
+
+def hub_device_id(
+    hass: HomeAssistant, config_entry_id: str, unique_id: str | None
+) -> str | None:
+    """Return the FortiGate hub device id for this config entry, if registered."""
+    if not unique_id:
+        return None
+    registry = dr.async_get(hass)
+    for device in devices_for_config_entry(registry, config_entry_id):
+        if (DOMAIN, unique_id) in device.identifiers:
+            return device.id
+    return None
+
+
+def via_hub_device_info(
+    hass: HomeAssistant, config_entry_id: str, unique_id: str | None
+) -> dict[str, Any]:
+    """Build DeviceInfo kwargs that link a client to the FortiGate hub."""
+    if not unique_id:
+        return {}
+    if device_info_supports_via_device_id():
+        hub_id = hub_device_id(hass, config_entry_id, unique_id)
+        if hub_id:
+            return {"via_device_id": hub_id}
+        return {}
+    return {"via_device": (DOMAIN, unique_id)}
 
 
 def devices_for_config_entry(

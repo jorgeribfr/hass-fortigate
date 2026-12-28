@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from homeassistant.helpers import device_registry as dr
 
@@ -14,6 +15,8 @@ from custom_components.fortigate.helpers import (
     device_is_shared_across_config_entries,
     devices_for_config_entry,
     format_firmware,
+    hub_device_id,
+    via_hub_device_info,
     fortiview_activity_rows,
     format_interface_label,
     get_device_display_name,
@@ -119,6 +122,32 @@ def test_aggregate_device_activity() -> None:
     assert metrics["bandwidth"] == 12
     assert metrics["resolved"] == "laptop"
     assert metrics["apps"][0] == {"name": "HTTPS", "count": 3}
+
+
+def test_via_hub_device_info_legacy_and_missing_hub(hass, mock_config_entry) -> None:
+    assert via_hub_device_info(hass, mock_config_entry.entry_id, None) == {}
+    assert hub_device_id(hass, mock_config_entry.entry_id, None) is None
+    legacy = via_hub_device_info(
+        hass, mock_config_entry.entry_id, mock_config_entry.unique_id
+    )
+    assert legacy == {"via_device": ("fortigate", mock_config_entry.unique_id)}
+
+
+def test_via_hub_device_info_uses_via_device_id(hass, mock_config_entry) -> None:
+    registry = dr.async_get(hass)
+    hub = registry.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={("fortigate", mock_config_entry.unique_id)},
+        name="FortiGate HOME",
+    )
+    with patch(
+        "custom_components.fortigate.helpers.device_info_supports_via_device_id",
+        return_value=True,
+    ):
+        assert via_hub_device_info(
+            hass, mock_config_entry.entry_id, mock_config_entry.unique_id
+        ) == {"via_device_id": hub.id}
+        assert via_hub_device_info(hass, mock_config_entry.entry_id, "missing") == {}
 
 
 def test_format_firmware() -> None:
