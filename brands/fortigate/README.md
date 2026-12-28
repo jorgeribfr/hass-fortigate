@@ -2,22 +2,18 @@
 
 Official Fortinet brand icons for the Home Assistant **FortiGate** custom integration.
 
+Source copies for `custom_components/fortigate/brand/` (required since Home Assistant 2026.3). The UI loads them from the local brands API (`/api/brands/integration/fortigate/...`), not from the integration folder root.
+
 These match the assets used for the core [FortiOS integration](https://www.home-assistant.io/integrations/fortios/) on the [Home Assistant brands](https://github.com/home-assistant/brands) repository.
 
 ## Files
 
-- `icon.png` — 256×256 integration icon
+- `icon.png` — 256×256 integration icon (`icon@2x.png` is 512×512)
 - `logo.png` — expanded logo
-- `dark_icon.png` — dark-theme icon variant
+- `dark_icon.png` — dark-theme icon variant (`dark_icon@2x.png` is 512×512)
 
-## Submitting to Home Assistant Brands
+After editing assets here, copy them into `custom_components/fortigate/brand/` and regenerate the `@2x` variants.
 
-To show the icon in **Settings → Devices & services** before local bundled icons are picked up, open a PR to [home-assistant/brands](https://github.com/home-assistant/brands) adding:
+## Optional: Home Assistant Brands CDN
 
-```
-custom_integrations/fortigate/icon.png
-custom_integrations/fortigate/logo.png
-custom_integrations/fortigate/dark_icon.png
-```
-
-Copy the files from this directory unchanged.
+You can still open a PR to [home-assistant/brands](https://github.com/home-assistant/brands) under `custom_integrations/fortigate/` for users on older setups. Local `brand/` images take precedence on 2026.3+.

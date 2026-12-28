@@ -211,6 +211,7 @@ hass-fortigate/
 │   ├── device_tracker.py           # ScannerEntity per connected client
 │   ├── dns.py                      # Reverse DNS helpers
 │   ├── helpers.py                  # Utility functions (SD-WAN, slugify, labels)
+│   ├── brand/                      # Integration icon/logo (HA 2026.3+ brands API)
 │   ├── manifest.json               # Integration metadata
 │   ├── sensor.py                   # System + interface rate sensors
 │   ├── strings.json                # UI strings (source of truth)
@@ -230,7 +231,7 @@ hass-fortigate/
 │   ├── test_helpers.py
 │   ├── test_init.py
 │   └── test_sensor.py
-├── brands/fortigate/               # Icon and logo assets
+├── brands/fortigate/               # Source copies for custom_components/fortigate/brand/
 ├── .github/workflows/validate.yaml # CI: syntax, tests (100% coverage), hassfest
 ├── requirements_test.txt
 └── pytest.ini                      # 100% branch coverage enforced
